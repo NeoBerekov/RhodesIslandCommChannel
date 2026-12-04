@@ -1,0 +1,5 @@
+# Local reference screenshots & OS artifacts
+*.jpg
+*.jpeg
+.DS_Store
+Thumbs.db

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>罗德岛动态频道 · 同人图片生成器</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-logo" viewBox="-40 -40 80 80" aria-hidden="true">
+        <path
+          d="M -20.16 25.92 C -4.32 16.56, 15.84 2.88, 14.4 -12.24 C 12.96 -27.36, -10.08 -27.36, -12.96 -10.8 C -15.84 4.32, -0.72 12.96, 20.16 10.8"
+          fill="none"
+          stroke="#28DDD6"
+          stroke-width="13"
+          stroke-linecap="butt"
+          stroke-linejoin="round"
+        />
+        <circle cx="23.76" cy="-24.48" r="6.0" fill="#28DDD6" />
+      </svg>
+      <div class="brand-text">
+        <span class="brand-title">罗德岛动态频道 · 图片生成器</span>
+        <span class="brand-sub">Fanmade Card &amp; Modal Generator</span>
+      </div>
+    </div>
+
+    <div class="mode-switch" role="tablist" aria-label="输出模式">
+      <button class="mode-btn active" data-mode="clean_modal">纯净动态弹窗</button>
+      <button class="mode-btn" data-mode="feed_card">频道首页卡片</button>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn" id="btnImportJson" title="导入 JSON 工程">导入工程</button>
+      <button class="btn" id="btnExportJson" title="保存当前配置为 JSON">保存工程</button>
+      <button class="btn" id="btnCopyPng" title="复制高清 PNG 到剪贴板">复制图片</button>
+      <button class="btn btn-primary" id="btnExportPng">导出 PNG</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Stage -->
+    <section class="stage-pane">
+      <div class="stage-canvas-wrap" id="stageWrap">
+        <canvas id="previewCanvas" width="1860" height="920"></canvas>
+      </div>
+      <div class="stage-footer">
+        <span class="stage-badge" id="resBadge">1860 × 920 · 纯净动态弹窗</span>
+        <span class="stage-tip" id="stageTip">
+          提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」可实时切换状态
+        </span>
+      </div>
+    </section>
+
+    <!-- Right Controls -->
+    <aside class="editor-pane">
+      <nav class="editor-tabs">
+        <button class="tab-btn active" data-tab="post">动态内容</button>
+        <button class="tab-btn" data-tab="interact">点赞与评论</button>
+        <button class="tab-btn" data-tab="canvas">外观与模板</button>
+      </nav>
+
+      <div class="editor-body">
+        <!-- TAB 1: Post Content -->
+        <div class="tab-panel active" id="tab-post">
+          <div class="section-card">
+            <div class="section-title">
+              <span>发帖作者</span>
+              <span class="tag">自定义名称与头像</span>
+            </div>
+            <div class="author-bar">
+              <div id="authorAvatarBox" class="avatar-placeholder-circle" title="点击上传作者头像"></div>
+              <div class="field-col">
+                <input type="text" id="inputAuthorName" placeholder="输入发帖人名称" />
+                <div class="author-btns">
+                  <button class="btn btn-sm" id="btnUploadAvatar">上传头像</button>
+                  <button class="btn btn-sm" id="btnClearAvatar">清除头像</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>动态形式与配图</span>
+              <span class="tag">Pic. / Text. / Music.</span>
+            </div>
+            <div class="field-row">
+              <div class="seg-group" style="flex: 2">
+                <button class="seg-btn active" data-post-type="pic">图文 Pic.</button>
+                <button class="seg-btn" data-post-type="text">纯文 Text.</button>
+                <button class="seg-btn" data-post-type="music">音乐 Music.</button>
+              </div>
+              <div style="flex: 0.9">
+                <input type="text" id="inputWindowTitle" placeholder="窗口标题" value="Pic." />
+              </div>
+            </div>
+
+            <!-- Pic. Controls -->
+            <div id="picControlsWrap" style="display: flex; flex-direction: column; gap: 10px;">
+              <div class="dropzone" id="photoDropzone">
+                点击上传动态图片，或拖拽 / <strong>Ctrl+V 粘贴</strong>
+              </div>
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label">图片比例</label>
+                  <select id="selectPhotoAspect">
+                    <option value="portrait">竖图 3:4（原版比例）</option>
+                    <option value="square">方图 1:1</option>
+                    <option value="landscape">横图 4:3</option>
+                    <option value="auto">跟随原图比例</option>
+                  </select>
+                </div>
+                <div class="field-col">
+                  <label class="field-label">填充模式</label>
+                  <select id="selectPhotoFit">
+                    <option value="cover">裁切填充 (Cover)</option>
+                    <option value="contain">完整显示 (Contain)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-col">
+                <label class="field-label">缩放 <span class="val" id="valPhotoZoom">100%</span></label>
+                <input type="range" id="rangePhotoZoom" min="0.5" max="2.5" step="0.02" value="1" />
+              </div>
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label">水平偏移 <span class="val" id="valPhotoPanX">0.00</span></label>
+                  <input type="range" id="rangePhotoPanX" min="-1" max="1" step="0.02" value="0" />
+                </div>
+                <div class="field-col">
+                  <label class="field-label">垂直偏移 <span class="val" id="valPhotoPanY">0.00</span></label>
+                  <input type="range" id="rangePhotoPanY" min="-1" max="1" step="0.02" value="0" />
+                </div>
+              </div>
+              <button class="btn btn-sm" id="btnClearPhoto" style="align-self: flex-start;">清空配图</button>
+            </div>
+
+            <!-- Text. Controls -->
+            <div id="textControlsWrap" style="display: none; flex-direction: column; gap: 10px;">
+              <label class="toggle-row">
+                <span>显示文字封面图块</span>
+                <span class="switch">
+                  <input type="checkbox" id="toggleTextCover" checked />
+                  <span class="switch-slider"></span>
+                </span>
+              </label>
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label">封面坐标标题</label>
+                  <input type="text" id="inputTextTitle" value="Rhodes Island" placeholder="例如：Rhodes Island" />
+                </div>
+                <div class="field-col" style="max-width: 96px;">
+                  <label class="field-label">封面色调</label>
+                  <input type="color" id="inputTextCoverColor" value="#23c7c9" style="height: 36px; padding: 2px; cursor: pointer;" />
+                </div>
+              </div>
+              <div class="field-row">
+                <button class="btn btn-sm" id="btnUploadTextCover" style="flex: 1">上传自定义封面底图</button>
+                <button class="btn btn-sm" id="btnResetTextCover">使用默认渐变</button>
+              </div>
+            </div>
+
+            <!-- Music. Controls -->
+            <div id="musicControlsWrap" style="display: none; flex-direction: column; gap: 10px;">
+              <div class="dropzone" id="musicCoverDropzone">
+                点击上传专辑封面，或拖拽 / <strong>Ctrl+V 粘贴</strong>
+              </div>
+              <div class="field-row">
+                <div class="field-col">
+                  <label class="field-label">曲目名称</label>
+                  <input type="text" id="inputMusicTitle" value="星海回响" placeholder="曲目名称" />
+                </div>
+                <div class="field-col">
+                  <label class="field-label">音乐人 / 厂牌</label>
+                  <input type="text" id="inputMusicArtist" value="MSR" placeholder="音乐人" />
+                </div>
+              </div>
+              <div class="field-col">
+                <label class="field-label">流体光晕主色</label>
+                <input type="color" id="inputMusicAccent" value="#47d5d9" style="height: 34px; padding: 2px; cursor: pointer;" />
+              </div>
+            </div>
+
+            <div class="field-col" id="blurControlRow">
+              <label class="field-label">弹窗背景毛玻璃模糊 <span class="val" id="valBackdropBlur">34px</span></label>
+              <input type="range" id="rangeBackdropBlur" min="0" max="60" step="1" value="34" />
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>动态文案与表情</span>
+              <span class="tag">支持 [c=#5e5e5e]@提及[/c]</span>
+            </div>
+            <textarea id="inputPostText" rows="4" placeholder="输入动态文案……"></textarea>
+            <div class="emoji-bar" id="emojiBar"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Likes & Comments (Full Custom Username + Avatar per entry) -->
+        <div class="tab-panel" id="tab-interact">
+          <div class="section-card">
+            <div class="section-title">
+              <span>博士称呼与本人点赞</span>
+              <span class="tag">博士 / Dr.{用户名}</span>
+            </div>
+            <div class="seg-group">
+              <button class="seg-btn" data-doctor-mode="fallback">显示为「博士」</button>
+              <button class="seg-btn active" data-doctor-mode="prefix">显示为「Dr.{用户名}」</button>
+            </div>
+            <div class="field-col" id="doctorUsernameRow">
+              <label class="field-label">用户名</label>
+              <div class="prefix-input-wrap">
+                <span class="prefix-tag">Dr.</span>
+                <input type="text" id="inputDoctorUsername" value="Rhodes" placeholder="输入用户名" />
+              </div>
+            </div>
+            <div class="field-row">
+              <button type="button" id="btnDoctorAvatar" class="mini-avatar-btn is-cyan" title="点击上传博士自定义头像（可选）"></button>
+              <div class="field-col">
+                <label class="toggle-row">
+                  <span id="doctorLikeLabel">Dr.Rhodes 已点赞</span>
+                  <span class="switch">
+                    <input type="checkbox" id="toggleLiked" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
+              </div>
+              <button type="button" class="btn btn-sm" id="btnClearDrAvatar" title="清除博士头像">清头像</button>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>自定义点赞用户列表</span>
+              <button class="btn btn-sm" id="btnAddLike">+ 添加点赞者</button>
+            </div>
+            <div class="item-list" id="customLikeList"></div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>自定义评论列表</span>
+              <span class="tag">仅在弹窗模式展示</span>
+            </div>
+            <div class="field-row">
+              <button class="btn btn-sm" id="btnAddCustomComment" style="flex: 1">+ 添加自定义评论</button>
+              <button class="btn btn-sm" id="btnAddDrComment" style="flex: 1">+ 添加博士评论</button>
+            </div>
+            <div class="item-list" id="commentList"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Appearance & Templates -->
+        <div class="tab-panel" id="tab-canvas">
+          <div class="section-card">
+            <div class="section-title">
+              <span>输出背景样式</span>
+              <span class="tag">Transparent / Grid</span>
+            </div>
+            <div class="field-col">
+              <label class="field-label">画布底色</label>
+              <select id="selectCleanBg">
+                <option value="transparent">透明背景（PNG 透明通道，适合分享/P图）</option>
+                <option value="light">浅灰纯色背景</option>
+                <option value="wireframe">程序化线框地形背景</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>频道首页卡片专属选项</span>
+              <span class="tag">Feed Card</span>
+            </div>
+            <label class="toggle-row">
+              <span>文案超过 2 行自动截断并渐隐</span>
+              <span class="switch">
+                <input type="checkbox" id="toggleCardTruncate" checked />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <span>在卡片封面左上角显示作者头像与名称</span>
+              <span class="switch">
+                <input type="checkbox" id="toggleCardShowAuthor" checked />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <span>音乐卡片下方也显示动态文案</span>
+              <span class="switch">
+                <input type="checkbox" id="toggleMusicCardCaption" />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>快速排版模板（纯本地演示）</span>
+              <span class="tag">Templates</span>
+            </div>
+            <div class="preset-grid">
+              <button class="preset-card" data-preset="pic_modal">
+                <div class="p-title">图文详情弹窗</div>
+                <div class="p-desc">Pic. 纯净弹窗模板</div>
+              </button>
+              <button class="preset-card" data-preset="text_modal">
+                <div class="p-title">纯文公告弹窗</div>
+                <div class="p-desc">Text. 渐变封面 + 彩色提及</div>
+              </button>
+              <button class="preset-card" data-preset="music_modal">
+                <div class="p-title">音乐分享弹窗</div>
+                <div class="p-desc">Music. 流体光晕播放器</div>
+              </button>
+              <button class="preset-card" data-preset="feed_card_demo">
+                <div class="p-title">首页单张卡片</div>
+                <div class="p-desc">切换为独立瀑布流卡片模式</div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="legal-footer">
+        非官方同人自制工具 · 仅供娱乐交流，严禁商用或伪造官方内容<br />
+        纯本地浏览器生成，用户上传素材及生成内容由使用者自行承担责任，本项目不承担任何责任<br />
+        本工具不含游戏官方图片素材 · 字体遵循 SIL OFL 1.1 / GFL 1.0 开源协议
+      </footer>
+    </aside>
+  </main>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="filePhotoInput" accept="image/*" hidden />
+  <input type="file" id="fileTextCoverInput" accept="image/*" hidden />
+  <input type="file" id="fileAvatarInput" accept="image/*" hidden />
+  <input type="file" id="fileJsonInput" accept="application/json,.json" hidden />
+  <input type="file" id="fileItemAvatarInput" accept="image/*" hidden />
+
+  <div class="toast" id="toast"></div>
+
+  <script src="js/emojis.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
