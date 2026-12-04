@@ -948,6 +948,214 @@ input[type="range"] {
   text-align: center;
 }
 
+/* Interactive Image Cropper Modal (Dark Studio Aesthetic) */
+.cropper-dialog {
+  width: 472px;
+  max-width: 95vw;
+  background: #111317;
+  color: #f0f3f7;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cropper-header {
+  height: 48px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cropper-header h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f3f5f8;
+  letter-spacing: 0.4px;
+}
+
+.cropper-close-btn {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #aeb5bf;
+  font-size: 22px;
+  line-height: 1;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s, color 0.14s;
+}
+
+.cropper-close-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.cropper-aspect-bar {
+  display: none;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px 6px;
+  background: #111317;
+}
+
+.cropper-aspect-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c2c8d1;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.cropper-aspect-btn:hover {
+  border-color: rgba(40, 221, 214, 0.6);
+  color: #ffffff;
+}
+
+.cropper-aspect-btn.active {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #0b2224;
+}
+
+.cropper-stage {
+  background: #14161a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+}
+
+#cropperCanvas {
+  width: 440px;
+  height: 440px;
+  max-width: calc(95vw - 32px);
+  max-height: calc(95vw - 32px);
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 4px;
+}
+
+#cropperCanvas:active {
+  cursor: grabbing;
+}
+
+.cropper-controls {
+  padding: 14px 20px 16px;
+  background: #111317;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cropper-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cropper-icon-btn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: #d7dce3;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: background 0.14s, color 0.14s;
+  flex-shrink: 0;
+}
+
+.cropper-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.cropper-zoom-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--cyan);
+  height: 5px;
+}
+
+.cropper-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cropper-actions-right {
+  display: flex;
+  gap: 10px;
+}
+
+.cropper-btn {
+  padding: 8px 22px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.14s;
+}
+
+.cropper-btn-ghost {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #d6dce4;
+  padding: 7px 14px;
+  font-size: 12.5px;
+}
+
+.cropper-btn-ghost:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.cropper-btn-cancel {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #e4e8ee;
+}
+
+.cropper-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cropper-btn-save {
+  background: var(--cyan);
+  border: 1px solid var(--cyan);
+  color: #0b2224;
+  min-width: 92px;
+}
+
+.cropper-btn-save:hover {
+  background: var(--cyan-hover);
+  border-color: var(--cyan-hover);
+}
+
 /* Responsive fallback for narrow screens */
 @media (max-width: 960px) {
   html,

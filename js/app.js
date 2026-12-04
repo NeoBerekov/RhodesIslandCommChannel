@@ -8,7 +8,14 @@
  */
 (function () {
   const EMOJIS = window.RICC_EMOJIS;
+  const CROPPER = window.RICC_CROPPER;
   const RENDERER = window.RICC_RENDERER;
+
+  // Keep raw uncropped originals in memory so user can click "重新裁剪" anytime without re-uploading
+  const rawSources = {
+    authorAvatar: '',
+    photo: '',
+  };
 
   const state = {
     mode: 'clean_modal', // clean_modal | feed_card
@@ -53,6 +60,8 @@
   const toastEl = document.getElementById('toast');
 
   const authorAvatarBox = document.getElementById('authorAvatarBox');
+  const btnRecropAvatar = document.getElementById('btnRecropAvatar');
+  const btnRecropPhoto = document.getElementById('btnRecropPhoto');
   const inputAuthorName = document.getElementById('inputAuthorName');
   const inputWindowTitle = document.getElementById('inputWindowTitle');
   const picControlsWrap = document.getElementById('picControlsWrap');
@@ -101,7 +110,7 @@
 
   let hitRegions = [];
   let renderPending = false;
-  let avatarUploadTarget = null; // callback(dataUrl)
+  let avatarUploadTarget = null; // { cb, title }
   let toastTimer = null;
 
   function showToast(msg) {
@@ -169,6 +178,8 @@
 
     const ptype = state.post.postType || 'pic';
     setAvatarBoxContent(authorAvatarBox, state.post.authorAvatar, state.post.authorName);
+    btnRecropAvatar.style.display = state.post.authorAvatar ? '' : 'none';
+    btnRecropPhoto.style.display = state.post.photoData ? '' : 'none';
     inputAuthorName.value = state.post.authorName;
     inputWindowTitle.value = state.post.windowTitle;
 
@@ -262,9 +273,76 @@
     scheduleRender();
   }
 
-  function requestItemAvatarUpload(cb) {
-    avatarUploadTarget = cb;
+  function requestItemAvatarUpload(cb, title = '裁剪头像') {
+    avatarUploadTarget = { cb, title };
     fileItemAvatarInput.click();
+  }
+
+  async function cropAndApplyAuthorAvatar(rawUrl) {
+    const res = await CROPPER.open({
+      imageSrc: rawUrl,
+      shape: 'circle',
+      title: '裁剪作者头像',
+      outMaxSize: 320,
+    });
+    if (!res) return;
+    rawSources.authorAvatar = rawUrl;
+    state.post.authorAvatar = res.dataUrl;
+    syncFormFromState();
+    showToast('已更新作者头像');
+  }
+
+  async function cropAndApplyPostMedia(rawUrl) {
+    const ptype = state.post.postType || 'pic';
+    if (ptype === 'text') {
+      const res = await CROPPER.open({
+        imageSrc: rawUrl,
+        shape: 'rect',
+        ratio: 1.456,
+        title: '裁剪文字封面底图',
+        outMaxSize: 1200,
+      });
+      if (!res) return;
+      state.post.textCoverCustom = res.dataUrl;
+      syncFormFromState();
+      showToast('已更新文字封面底图');
+      return;
+    }
+
+    if (ptype === 'music') {
+      const res = await CROPPER.open({
+        imageSrc: rawUrl,
+        shape: 'rect',
+        ratio: 1,
+        title: '裁剪专辑封面',
+        outMaxSize: 900,
+      });
+      if (!res) return;
+      rawSources.photo = rawUrl;
+      state.post.photoData = res.dataUrl;
+      syncFormFromState();
+      showToast('已更新专辑封面');
+      return;
+    }
+
+    // Pic. photo with live aspect ratio switching inside cropper
+    const res = await CROPPER.open({
+      imageSrc: rawUrl,
+      shape: 'rect',
+      aspectKey: state.post.photoAspect || 'portrait',
+      allowAspectSwitch: true,
+      title: '裁剪动态配图',
+      outMaxSize: 1200,
+    });
+    if (!res) return;
+    rawSources.photo = rawUrl;
+    state.post.photoData = res.dataUrl;
+    if (res.aspectKey) state.post.photoAspect = res.aspectKey;
+    state.post.photoZoom = 1;
+    state.post.photoPanX = 0;
+    state.post.photoPanY = 0;
+    syncFormFromState();
+    showToast('已更新动态配图');
   }
 
   // Custom Likes Editor List (every liker has custom username + custom avatar + cyan highlight toggle)
@@ -637,27 +715,39 @@
     });
     authorAvatarBox.addEventListener('click', () => fileAvatarInput.click());
     document.getElementById('btnUploadAvatar').addEventListener('click', () => fileAvatarInput.click());
+    btnRecropAvatar.addEventListener('click', () => {
+      const src = rawSources.authorAvatar || state.post.authorAvatar;
+      if (src) cropAndApplyAuthorAvatar(src);
+    });
     document.getElementById('btnClearAvatar').addEventListener('click', () => {
+      rawSources.authorAvatar = '';
       state.post.authorAvatar = '';
       syncFormFromState();
     });
     fileAvatarInput.addEventListener('change', async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      state.post.authorAvatar = await readFileAsDataURL(f);
-      syncFormFromState();
+      const rawUrl = await readFileAsDataURL(f);
       fileAvatarInput.value = '';
+      await cropAndApplyAuthorAvatar(rawUrl);
     });
 
-    // Reusable per-item avatar upload (Doctor / Liker / Comment)
+    // Reusable per-item circle avatar upload (Doctor / Liker / Comment)
     fileItemAvatarInput.addEventListener('change', async (e) => {
       const f = e.target.files[0];
-      if (f && avatarUploadTarget) {
-        const url = await readFileAsDataURL(f);
-        avatarUploadTarget(url);
-      }
+      const target = avatarUploadTarget;
       avatarUploadTarget = null;
       fileItemAvatarInput.value = '';
+      if (f && target) {
+        const rawUrl = await readFileAsDataURL(f);
+        const res = await CROPPER.open({
+          imageSrc: rawUrl,
+          shape: 'circle',
+          title: target.title || '裁剪头像',
+          outMaxSize: 320,
+        });
+        if (res) target.cb(res.dataUrl);
+      }
     });
 
     // Post type switcher
@@ -678,25 +768,26 @@
       scheduleRender();
     });
 
-    // Photo & Music cover upload
+    // Photo & Music cover upload + re-crop
     photoDropzone.addEventListener('click', () => filePhotoInput.click());
     musicCoverDropzone.addEventListener('click', () => filePhotoInput.click());
+    btnRecropPhoto.addEventListener('click', () => {
+      const src = rawSources.photo || state.post.photoData;
+      if (src) cropAndApplyPostMedia(src);
+    });
     document.getElementById('btnClearPhoto').addEventListener('click', () => {
+      rawSources.photo = '';
       state.post.photoData = '';
-      scheduleRender();
+      syncFormFromState();
       showToast('已清空配图');
     });
     filePhotoInput.addEventListener('change', async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      state.post.photoData = await readFileAsDataURL(f);
-      if (state.post.postType === 'text') state.post.postType = 'pic';
-      state.post.photoZoom = 1;
-      state.post.photoPanX = 0;
-      state.post.photoPanY = 0;
-      syncFormFromState();
-      showToast('已更新图片素材');
+      const rawUrl = await readFileAsDataURL(f);
       filePhotoInput.value = '';
+      if (state.post.postType === 'text') state.post.postType = 'pic';
+      await cropAndApplyPostMedia(rawUrl);
     });
 
     // Text cover controls
@@ -722,10 +813,19 @@
     fileTextCoverInput.addEventListener('change', async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      state.post.textCoverCustom = await readFileAsDataURL(f);
+      const rawUrl = await readFileAsDataURL(f);
+      fileTextCoverInput.value = '';
+      const res = await CROPPER.open({
+        imageSrc: rawUrl,
+        shape: 'rect',
+        ratio: 1.456,
+        title: '裁剪文字封面底图',
+        outMaxSize: 1200,
+      });
+      if (!res) return;
+      state.post.textCoverCustom = res.dataUrl;
       scheduleRender();
       showToast('已更新文字封面底图');
-      fileTextCoverInput.value = '';
     });
 
     // Music controls
@@ -890,17 +990,8 @@
     stageWrap.addEventListener('drop', async (e) => {
       const file = e.dataTransfer?.files?.[0];
       if (file && file.type.startsWith('image/')) {
-        const url = await readFileAsDataURL(file);
-        if (state.post.postType === 'text') {
-          state.post.textCoverCustom = url;
-        } else {
-          state.post.photoData = url;
-          state.post.photoZoom = 1;
-          state.post.photoPanX = 0;
-          state.post.photoPanY = 0;
-        }
-        syncFormFromState();
-        showToast('已通过拖拽更新图片');
+        const rawUrl = await readFileAsDataURL(file);
+        await cropAndApplyPostMedia(rawUrl);
       }
     });
 
@@ -912,17 +1003,8 @@
         if (item.type.startsWith('image/')) {
           const file = item.getAsFile();
           if (file) {
-            const url = await readFileAsDataURL(file);
-            if (state.post.postType === 'text') {
-              state.post.textCoverCustom = url;
-            } else {
-              state.post.photoData = url;
-              state.post.photoZoom = 1;
-              state.post.photoPanX = 0;
-              state.post.photoPanY = 0;
-            }
-            syncFormFromState();
-            showToast('已从剪贴板粘贴图片！');
+            const rawUrl = await readFileAsDataURL(file);
+            await cropAndApplyPostMedia(rawUrl);
             break;
           }
         }

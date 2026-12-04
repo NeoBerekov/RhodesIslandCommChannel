@@ -77,6 +77,7 @@
                 <input type="text" id="inputAuthorName" placeholder="输入发帖人名称" />
                 <div class="author-btns">
                   <button class="btn btn-sm" id="btnUploadAvatar">上传头像</button>
+                  <button class="btn btn-sm" id="btnRecropAvatar" style="display: none;">重新裁剪</button>
                   <button class="btn btn-sm" id="btnClearAvatar">清除头像</button>
                 </div>
               </div>
@@ -136,7 +137,10 @@
                   <input type="range" id="rangePhotoPanY" min="-1" max="1" step="0.02" value="0" />
                 </div>
               </div>
-              <button class="btn btn-sm" id="btnClearPhoto" style="align-self: flex-start;">清空配图</button>
+              <div class="field-row">
+                <button class="btn btn-sm" id="btnRecropPhoto" style="display: none;">重新裁剪配图</button>
+                <button class="btn btn-sm" id="btnClearPhoto">清空配图</button>
+              </div>
             </div>
 
             <!-- Text. Controls -->
@@ -335,6 +339,47 @@
     </aside>
   </main>
 
+  <!-- Interactive Image Cropper Modal -->
+  <div class="modal-backdrop" id="cropperModal" role="dialog" aria-modal="true" aria-labelledby="cropperTitle">
+    <div class="cropper-dialog">
+      <div class="cropper-header">
+        <h3 id="cropperTitle">裁剪图片</h3>
+        <button type="button" class="cropper-close-btn" id="btnCropClose" aria-label="关闭">×</button>
+      </div>
+      <div class="cropper-aspect-bar" id="cropperAspectBar"></div>
+      <div class="cropper-stage">
+        <canvas id="cropperCanvas" width="440" height="440"></canvas>
+      </div>
+      <div class="cropper-controls">
+        <div class="cropper-zoom-row">
+          <button type="button" class="cropper-icon-btn" id="btnCropZoomOut" title="缩小">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+              <line x1="8" y1="11" x2="14" y2="11"></line>
+            </svg>
+          </button>
+          <input type="range" id="cropperZoomRange" min="1" max="4" step="0.01" value="1" />
+          <button type="button" class="cropper-icon-btn" id="btnCropZoomIn" title="放大">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+              <line x1="8" y1="11" x2="14" y2="11"></line>
+              <line x1="11" y1="8" x2="11" y2="14"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="cropper-actions">
+          <button type="button" class="cropper-btn cropper-btn-ghost" id="btnCropReset">重置位置</button>
+          <div class="cropper-actions-right">
+            <button type="button" class="cropper-btn cropper-btn-save" id="btnCropSave">保存</button>
+            <button type="button" class="cropper-btn cropper-btn-cancel" id="btnCropCancel">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden File Inputs -->
   <input type="file" id="filePhotoInput" accept="image/*" hidden />
   <input type="file" id="fileTextCoverInput" accept="image/*" hidden />
@@ -345,6 +390,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="js/emojis.js"></script>
+  <script src="js/cropper.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/app.js"></script>
 </body>
