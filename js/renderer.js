@@ -189,25 +189,28 @@
       [0.104, 0.904],
     ];
 
-    // R: ultra-slender 0.104 stem + compact 5-facet upper bowl (y=0..0.52) + sharp slender leg (w/h = 0.66)
+    // R: authentic 2-part Source-Code-Pro variable-font construction (P contour + overlapping diagonal leg)
     const rBowlOut = arcPts(0.33, 0.265, 0.295, 0.265, 5, -Math.PI / 2, Math.PI / 2);
-    const rOuter = [
+    const rPOuter = [
       [0, 0],
       [0.33, 0],
       ...rBowlOut.slice(1, -1),
-      [0.42, 0.52],
-      [0.66, 1.0],
-      [0.535, 1.0],
-      [0.31, 0.535],
+      [0.33, 0.535],
       [0.104, 0.535],
       [0.104, 1.0],
       [0, 1.0],
     ];
-    const rHole = [
+    const rPHole = [
       [0.104, 0.096],
       [0.32, 0.096],
       ...arcPts(0.32, 0.265, 0.195, 0.168, 5, -Math.PI / 2, Math.PI / 2),
       [0.104, 0.435],
+    ];
+    const rLeg = [
+      [0.24, 0.49],
+      [0.365, 0.45],
+      [0.66, 1.0],
+      [0.535, 1.0],
     ];
 
     // U: ultra-slender 0.104 vertical stems + 5-facet low-poly bottom curve (w/h = 0.65)
@@ -272,7 +275,7 @@
         loops: [[[0, 0], [0.115, 0], [0.536, 0.78], [0.536, 0], [0.64, 0], [0.64, 1], [0.525, 1], [0.104, 0.22], [0.104, 1], [0, 1]]],
       },
       O: { w: 0.71, loops: [oOuter, oHole] },
-      R: { w: 0.66, loops: [rOuter, rHole] },
+      R: { w: 0.66, loops: [rPOuter, rPHole, rLeg] },
       S: { w: 0.66, loops: [sOuter] },
       T: {
         w: 0.66,
