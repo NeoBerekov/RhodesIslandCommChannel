@@ -892,6 +892,7 @@
     const list = [];
     if (state.post.liked) {
       list.push({
+        isDoctor: true,
         name: getDoctorDisplayName(state),
         avatar: state.doctorAvatar || '',
         isCyan: true,
@@ -902,6 +903,7 @@
       const name = String(item?.name || '').trim();
       if (!name && !item?.avatar) continue;
       list.push({
+        isDoctor: false,
         name: name || '匿名用户',
         avatar: item.avatar || '',
         isCyan: Boolean(item.isCyan),
@@ -911,7 +913,7 @@
   }
 
   /**
-   * Draw Like Row with procedural ribbon circle + optional overlapping custom liker avatars + multi-user names!
+   * Draw Like Row in either "text" mode (names + optional mini avatars) or "avatars" mode (Like + "点赞" + overlapping avatar stack).
    */
   function drawLikeRow(ctx, state, x, cy, circleDiam, isModal, maxW, S) {
     ctx.save();
@@ -920,6 +922,8 @@
     const likers = collectActiveLikers(state);
     const hasLikes = likers.length > 0;
     const isDoctorLiked = Boolean(state.post.liked);
+    const isAvatarOnly = state.likeDisplayMode === 'avatars';
+    const fontSize = Math.round((isModal ? 28 : 25) * S);
 
     // Main circular ribbon like badge
     ctx.beginPath();
@@ -928,19 +932,81 @@
       ctx.fillStyle = CYAN;
       ctx.fill();
       drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.56, '#FFFFFF');
-    } else if (hasLikes) {
+    } else if (hasLikes && !isAvatarOnly) {
       ctx.fillStyle = '#8C929A';
       ctx.fill();
       drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.56, '#FFFFFF');
     } else {
-      ctx.strokeStyle = '#6D7177';
-      ctx.lineWidth = Math.max(2, 2.8 * S);
+      const strokeCol = isAvatarOnly ? '#8A8E94' : '#6D7177';
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(2.2, 3.2 * S);
       ctx.stroke();
-      drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.52, '#6D7177');
+      drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.52, strokeCol);
+    }
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    if (isAvatarOnly) {
+      let curX = x + circleDiam + Math.round(circleDiam * 0.30);
+      ctx.font = `500 ${fontSize}px ${FONT_SANS}`;
+      ctx.fillStyle = isDoctorLiked ? CYAN_TEXT : '#8E939A';
+      ctx.fillText('点赞', curX, cy + 1 * S);
+      const labelEndX = curX + ctx.measureText('点赞').width;
+
+      if (hasLikes) {
+        const avDiam = Math.round(circleDiam * 0.92);
+        const step = avDiam * 0.62;
+        const stackStartX = labelEndX + Math.round(circleDiam * 0.68);
+        const availW = Math.max(avDiam, x + maxW - stackStartX);
+        const maxSlots = Math.max(1, Math.floor((availW - avDiam) / step) + 1);
+        const overflow = likers.length > maxSlots;
+        const drawCount = overflow ? Math.max(1, maxSlots - 1) : likers.length;
+
+        for (let i = 0; i < drawCount; i++) {
+          const lk = likers[i];
+          const avCx = stackStartX + avDiam / 2 + i * step;
+          if (lk.isDoctor && !lk.avatar) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(avCx, cy, avDiam / 2, 0, Math.PI * 2);
+            ctx.fillStyle = CYAN;
+            ctx.fill();
+            drawRibbonIcon(ctx, avCx, cy + avDiam * 0.02, avDiam * 0.54, '#FFFFFF');
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.lineWidth = Math.max(1.5, avDiam * 0.042);
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            drawCircularAvatar(ctx, getCachedImage(lk.avatar), avCx, cy, avDiam, lk.name, 'rgba(255, 255, 255, 0.9)');
+          }
+        }
+
+        if (overflow) {
+          const remain = likers.length - drawCount;
+          const badgeCx = stackStartX + avDiam / 2 + drawCount * step;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(badgeCx, cy, avDiam / 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#E6E9ED';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = Math.max(1.5, avDiam * 0.042);
+          ctx.stroke();
+          ctx.fillStyle = '#60666F';
+          ctx.font = `700 ${Math.round(avDiam * 0.36)}px ${FONT_SANS}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`+${remain}`, badgeCx, cy + 1 * S);
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+      return { x, y: cy - r, w: Math.max(circleDiam + 60 * S, labelEndX - x + 8 * S), h: circleDiam };
     }
 
     let curX = x + circleDiam + 14 * S;
-    const fontSize = Math.round((isModal ? 28 : 25) * S);
 
     // If any liker has an uploaded custom avatar, display a neat overlapping mini avatar cluster!
     const likersWithAvatars = likers.filter((l) => Boolean(l.avatar));
@@ -954,9 +1020,6 @@
       });
       curX += avDiam + (shown.length - 1) * step + 12 * S;
     }
-
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
 
     if (hasLikes) {
       const suffixText = isModal ? '点赞了此帖' : '';
@@ -1546,6 +1609,7 @@
             doctorMode: state.doctorMode,
             doctorUsername: state.doctorUsername,
             doctorAvatar: state.doctorAvatar,
+            likeDisplayMode: state.likeDisplayMode,
             post: {
               liked: Boolean(displayPost.liked),
               customLikes: Array.isArray(displayPost.customLikes) ? displayPost.customLikes : [],

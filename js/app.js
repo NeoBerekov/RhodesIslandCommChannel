@@ -106,6 +106,7 @@
     doctorMode: 'prefix', // 'fallback' ("博士") | 'prefix' ("Dr.{username}")
     doctorUsername: 'Rhodes',
     doctorAvatar: '',
+    likeDisplayMode: 'text', // 'text' (名称列表) | 'avatars' (仅显示头像重叠列)
     post: {
       postType: 'pic', // pic | text | music
       authorName: '罗德岛干员',
@@ -327,6 +328,9 @@
 
     syncDoctorUI();
     toggleLiked.checked = Boolean(state.post.liked);
+    document.querySelectorAll('[data-like-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.likeMode === (state.likeDisplayMode || 'text'));
+    });
     renderCustomLikeList();
     renderCommentEditorList();
 
@@ -1415,6 +1419,17 @@
     toggleLiked.addEventListener('change', () => {
       state.post.liked = toggleLiked.checked;
       scheduleRender();
+    });
+
+    // Like list display mode ("text" vs "avatars")
+    document.querySelectorAll('[data-like-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.likeDisplayMode = btn.dataset.likeMode;
+        document.querySelectorAll('[data-like-mode]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        scheduleRender();
+      });
     });
 
     // Custom Likes Add
