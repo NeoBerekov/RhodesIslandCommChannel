@@ -43,8 +43,10 @@
     </div>
 
     <div class="mode-switch" role="tablist" aria-label="输出模式">
-      <button class="mode-btn active" data-mode="clean_modal">纯净动态弹窗</button>
-      <button class="mode-btn" data-mode="feed_card">频道首页卡片</button>
+      <button class="mode-btn active" data-mode="full_modal">全屏详情截图</button>
+      <button class="mode-btn" data-mode="feed">频道动态流</button>
+      <button class="mode-btn" data-mode="clean_modal">纯净弹窗</button>
+      <button class="mode-btn" data-mode="feed_card">单张卡片</button>
     </div>
 
     <div class="topbar-actions">
@@ -60,10 +62,10 @@
     <!-- Left Stage -->
     <section class="stage-pane">
       <div class="stage-canvas-wrap" id="stageWrap">
-        <canvas id="previewCanvas" width="1860" height="920"></canvas>
+        <canvas id="previewCanvas" width="2412" height="1080"></canvas>
       </div>
       <div class="stage-footer">
-        <span class="stage-badge" id="resBadge">1860 × 920 · 纯净动态弹窗</span>
+        <span class="stage-badge" id="resBadge">2412 × 1080 · 全屏详情截图</span>
         <span class="stage-tip" id="stageTip">
           提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」可实时切换状态
         </span>
@@ -75,7 +77,8 @@
       <nav class="editor-tabs">
         <button class="tab-btn active" data-tab="post">动态内容</button>
         <button class="tab-btn" data-tab="interact">点赞与评论</button>
-        <button class="tab-btn" data-tab="canvas">外观与模板</button>
+        <button class="tab-btn" data-tab="feed">动态流墙</button>
+        <button class="tab-btn" data-tab="canvas">画布与模板</button>
       </nav>
 
       <div class="editor-body">
@@ -274,15 +277,88 @@
           </div>
         </div>
 
-        <!-- TAB 3: Appearance & Templates -->
+        <!-- TAB 3: 2-Column Dynamic Feed Wall -->
+        <div class="tab-panel" id="tab-feed">
+          <div class="section-card">
+            <div class="section-title">
+              <span>双列动态流墙设置</span>
+              <span class="tag">2-Column Wall</span>
+            </div>
+            <label class="toggle-row">
+              <span>全屏弹窗背后显示动态流墙</span>
+              <span class="switch">
+                <input type="checkbox" id="toggleBgFeed" checked />
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+            <div class="field-col">
+              <label class="field-label">全屏弹窗背景压暗强度 <span class="val" id="valDimOpacity">42%</span></label>
+              <input type="range" id="rangeDimOpacity" min="0" max="0.75" step="0.02" value="0.42" />
+            </div>
+            <div class="field-col">
+              <label class="field-label">频道动态流滚动偏移 <span class="val" id="valFeedScroll">0px</span></label>
+              <input type="range" id="rangeFeedScroll" min="0" max="900" step="10" value="0" />
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>动态流卡片列表</span>
+              <button class="btn btn-sm" id="btnAddFeedCard">+ 新增卡片</button>
+            </div>
+            <div class="item-list" id="feedCardList"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: Canvas, Appearance & Templates -->
         <div class="tab-panel" id="tab-canvas">
           <div class="section-card">
             <div class="section-title">
-              <span>输出背景样式</span>
+              <span>全屏模式画布与筛选图标</span>
+              <span class="tag">Full Screen / Feed</span>
+            </div>
+            <div class="field-col">
+              <label class="field-label">全屏画布分辨率</label>
+              <select id="selectResolution">
+                <option value="2412x1080">2412 × 1080（超宽屏原图比例）</option>
+                <option value="1920x1080">1920 × 1080（16:9 标准高清）</option>
+                <option value="2560x1440">2560 × 1440（16:9 2K 超清）</option>
+                <option value="custom">自定义尺寸</option>
+              </select>
+            </div>
+            <div class="field-row" id="customResRow" style="display: none;">
+              <div class="field-col">
+                <label class="field-label">宽度 (px)</label>
+                <input type="number" id="inputCanvasW" min="960" max="3840" value="2412" />
+              </div>
+              <div class="field-col">
+                <label class="field-label">高度 (px)</label>
+                <input type="number" id="inputCanvasH" min="540" max="2160" value="1080" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-col">
+                <label class="field-label">左下角筛选图标</label>
+                <select id="selectFilterIcon">
+                  <option value="all">全部（四球气泡）</option>
+                  <option value="favorites">我的赞（丝带球）</option>
+                  <option value="hashtag">分类标签（井号）</option>
+                </select>
+              </div>
+              <div class="field-col">
+                <label class="field-label">筛选气泡文字</label>
+                <input type="text" id="inputFilterLabel" value="全部" placeholder="全部 / 我的赞" />
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-title">
+              <span>弹窗 / 单卡独立输出背景</span>
               <span class="tag">Transparent / Grid</span>
             </div>
             <div class="field-col">
-              <label class="field-label">画布底色</label>
+              <label class="field-label">纯净弹窗 &amp; 单张卡片底色</label>
               <select id="selectCleanBg">
                 <option value="transparent">透明背景（PNG 透明通道，适合分享/P图）</option>
                 <option value="light">浅灰纯色背景</option>
@@ -293,11 +369,11 @@
 
           <div class="section-card">
             <div class="section-title">
-              <span>频道首页卡片专属选项</span>
+              <span>动态卡片排版选项</span>
               <span class="tag">Feed Card</span>
             </div>
             <label class="toggle-row">
-              <span>文案超过 2 行自动截断并渐隐</span>
+              <span>单卡模式文案超过 2 行自动截断渐隐</span>
               <span class="switch">
                 <input type="checkbox" id="toggleCardTruncate" checked />
                 <span class="switch-slider"></span>
@@ -321,13 +397,13 @@
 
           <div class="section-card">
             <div class="section-title">
-              <span>快速排版模板（纯本地演示）</span>
+              <span>快速排版模板（纯本地矢量演示）</span>
               <span class="tag">Templates</span>
             </div>
             <div class="preset-grid">
-              <button class="preset-card" data-preset="pic_modal">
-                <div class="p-title">图文详情弹窗</div>
-                <div class="p-desc">Pic. 纯净弹窗模板</div>
+              <button class="preset-card" data-preset="pic_full">
+                <div class="p-title">全屏图文详情</div>
+                <div class="p-desc">Pic. 完整游戏界面框架</div>
               </button>
               <button class="preset-card" data-preset="text_modal">
                 <div class="p-title">纯文公告弹窗</div>
@@ -337,9 +413,9 @@
                 <div class="p-title">音乐分享弹窗</div>
                 <div class="p-desc">Music. 流体光晕播放器</div>
               </button>
-              <button class="preset-card" data-preset="feed_card_demo">
-                <div class="p-title">首页单张卡片</div>
-                <div class="p-desc">切换为独立瀑布流卡片模式</div>
+              <button class="preset-card" data-preset="feed_wall">
+                <div class="p-title">频道首页动态流</div>
+                <div class="p-desc">双列瀑布流全景界面</div>
               </button>
             </div>
           </div>
@@ -401,6 +477,7 @@
   <input type="file" id="fileAvatarInput" accept="image/*" hidden />
   <input type="file" id="fileJsonInput" accept="application/json,.json" hidden />
   <input type="file" id="fileItemAvatarInput" accept="image/*" hidden />
+  <input type="file" id="fileCardPhotoInput" accept="image/*" hidden />
 
   <div class="toast" id="toast"></div>
 

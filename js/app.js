@@ -1,10 +1,11 @@
 /**
  * Interactive Controller for Fanmade Rhodes Island Communication Channel Generator.
- * Zero official game assets bundled. Supports:
- *   - Clean Detail Modal mode & Standalone Channel Feed Card mode
- *   - Pic. / Text. / Music. post types
- *   - Doctor display mode: "博士" OR "Dr.{username}"
- *   - Full custom username + custom avatar for author, every liker, and every comment
+ * 100% pure procedural Canvas 2D rendering + open-source fonts (zero official game assets).
+ * Supports 4 output modes:
+ *   - full_modal: Full-screen game UI shell + 2-column feed backdrop + foreground detail modal
+ *   - feed: Full-screen 2-column dynamic feed wall
+ *   - clean_modal: Standalone detail modal (transparent / light / wireframe)
+ *   - feed_card: Standalone channel feed card (exact official proportions)
  */
 (function () {
   const EMOJIS = window.RICC_EMOJIS;
@@ -17,8 +18,88 @@
     photo: '',
   };
 
+  function makeDefaultFeedCards() {
+    return [
+      {
+        id: 'fc_text_1',
+        column: 0,
+        postType: 'text',
+        windowTitle: 'Text.',
+        authorName: '工程部值班员',
+        authorAvatar: '',
+        showTextCover: true,
+        title: 'Rhodes Island',
+        textCoverColor: '#23c7c9',
+        textCoverCustom: '',
+        text: '动态频道维护完成啦[开心]！大家可以在这里分享日常趣事，也可以用 [c=#5e5e5e]@好友代号[/c] 互相提醒哦[星星]',
+        liked: true,
+        customLikes: [{ id: 'flk_1', name: '后勤部代表', avatar: '', isCyan: false }],
+        comments: [],
+      },
+      {
+        id: 'fc_music_1',
+        column: 1,
+        postType: 'music',
+        windowTitle: 'Music.',
+        authorName: '音乐推送站',
+        authorAvatar: '',
+        musicTitle: '星海回响',
+        musicArtist: 'MSR',
+        musicAccentColor: '#47d5d9',
+        photoData: '',
+        showMusicCardCaption: false,
+        text: '今日循环歌单推荐！[c=#5e5e5e]#夜间甲板电台[/c] [音符]',
+        liked: true,
+        customLikes: [{ id: 'flk_2', name: '值班干员', avatar: '', isCyan: false }],
+        comments: [
+          { id: 'fc_c1', isDoctor: false, author: '听众甲', avatar: '', text: '前奏太好听了！循环了一整晚[星星]' },
+        ],
+      },
+      {
+        id: 'fc_main',
+        column: 0,
+        isMainMirror: true,
+        postType: 'pic',
+        windowTitle: 'Pic.',
+        authorName: '罗德岛干员',
+        authorAvatar: '',
+        photoData: '',
+        photoAspect: 'portrait',
+        text: '今天在甲板上发现了一台超好玩的大头贴机器…… [闪电] [闪电] [闪电]',
+        liked: true,
+        customLikes: [],
+        comments: [],
+      },
+      {
+        id: 'fc_pic_2',
+        column: 1,
+        postType: 'pic',
+        windowTitle: 'Pic.',
+        authorName: '罗德岛摄影社',
+        authorAvatar: '',
+        photoData: '',
+        photoAspect: 'portrait',
+        photoFit: 'cover',
+        photoZoom: 1,
+        photoPanX: 0,
+        photoPanY: 0,
+        text: '傍晚的甲板晚霞特别好看，顺手拍了一张留念[开心][闪光]',
+        liked: false,
+        customLikes: [{ id: 'flk_3', name: '甲板巡逻员', avatar: '', isCyan: false }],
+        comments: [],
+      },
+    ];
+  }
+
   const state = {
-    mode: 'clean_modal', // clean_modal | feed_card
+    mode: 'full_modal', // full_modal | feed | clean_modal | feed_card
+    canvasWidth: 2412,
+    canvasHeight: 1080,
+    showBackgroundFeed: true,
+    dimOpacity: 0.42,
+    feedScrollY: 0,
+    filterIcon: 'all', // all | favorites | hashtag
+    filterLabel: '全部',
     cleanBg: 'transparent', // transparent | light | wireframe
     cardTruncate: true,
     cardShowAuthor: true,
@@ -50,6 +131,7 @@
       customLikes: [], // [{ id, name, avatar, isCyan }]
       comments: [], // [{ id, isDoctor, author, avatar, text }]
     },
+    feedCards: makeDefaultFeedCards(),
   };
 
   // DOM References
@@ -97,6 +179,19 @@
   const customLikeList = document.getElementById('customLikeList');
   const commentList = document.getElementById('commentList');
 
+  const toggleBgFeed = document.getElementById('toggleBgFeed');
+  const rangeDimOpacity = document.getElementById('rangeDimOpacity');
+  const valDimOpacity = document.getElementById('valDimOpacity');
+  const rangeFeedScroll = document.getElementById('rangeFeedScroll');
+  const valFeedScroll = document.getElementById('valFeedScroll');
+  const feedCardList = document.getElementById('feedCardList');
+
+  const selectResolution = document.getElementById('selectResolution');
+  const customResRow = document.getElementById('customResRow');
+  const inputCanvasW = document.getElementById('inputCanvasW');
+  const inputCanvasH = document.getElementById('inputCanvasH');
+  const selectFilterIcon = document.getElementById('selectFilterIcon');
+  const inputFilterLabel = document.getElementById('inputFilterLabel');
   const selectCleanBg = document.getElementById('selectCleanBg');
   const toggleCardTruncate = document.getElementById('toggleCardTruncate');
   const toggleCardShowAuthor = document.getElementById('toggleCardShowAuthor');
@@ -107,10 +202,12 @@
   const fileAvatarInput = document.getElementById('fileAvatarInput');
   const fileJsonInput = document.getElementById('fileJsonInput');
   const fileItemAvatarInput = document.getElementById('fileItemAvatarInput');
+  const fileCardPhotoInput = document.getElementById('fileCardPhotoInput');
 
   let hitRegions = [];
   let renderPending = false;
   let avatarUploadTarget = null; // { cb, title }
+  let cardMediaUploadTarget = null; // { cb, cropOpts }
   let toastTimer = null;
 
   function showToast(msg) {
@@ -131,12 +228,27 @@
   }
 
   function updateStatusBadge() {
-    const modeName = state.mode === 'feed_card' ? '频道首页卡片' : '纯净动态弹窗';
+    const modeNames = {
+      full_modal: '全屏详情截图',
+      feed: '频道动态流',
+      clean_modal: '纯净动态弹窗',
+      feed_card: '单张卡片',
+    };
+    const modeName = modeNames[state.mode] || '全屏详情截图';
     resBadge.textContent = `${canvas.width} × ${canvas.height} · ${modeName}`;
-    stageTip.textContent =
-      state.mode === 'feed_card'
-        ? '提示：首页卡片高度会随内容自适应 · 支持拖拽/Ctrl+V 换图 · 点击点赞图标可切换状态'
-        : '提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」可实时切换状态';
+    if (state.mode === 'feed') {
+      stageTip.textContent =
+        '提示：滚轮可上下滚动动态流 · 点击卡片可进入详情弹窗 · 点击点赞图标可实时切换状态';
+    } else if (state.mode === 'full_modal') {
+      stageTip.textContent =
+        '提示：支持拖拽/Ctrl+V 换图 · 点击弹窗外暗色区域可退回频道动态流 · 点击点赞可实时切换';
+    } else if (state.mode === 'feed_card') {
+      stageTip.textContent =
+        '提示：首页卡片高度随内容自适应 · 支持拖拽/Ctrl+V 换图 · 点击点赞图标可切换状态';
+    } else {
+      stageTip.textContent =
+        '提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」可实时切换状态';
+    }
   }
 
   function readFileAsDataURL(file) {
@@ -189,16 +301,17 @@
     picControlsWrap.style.display = ptype === 'pic' ? 'flex' : 'none';
     textControlsWrap.style.display = ptype === 'text' ? 'flex' : 'none';
     musicControlsWrap.style.display = ptype === 'music' ? 'flex' : 'none';
-    blurControlRow.style.display = state.mode === 'clean_modal' ? 'flex' : 'none';
+    blurControlRow.style.display =
+      state.mode === 'full_modal' || state.mode === 'clean_modal' ? 'flex' : 'none';
 
-    selectPhotoAspect.value = state.post.photoAspect;
-    selectPhotoFit.value = state.post.photoFit;
-    rangePhotoZoom.value = state.post.photoZoom;
-    valPhotoZoom.textContent = `${Math.round(state.post.photoZoom * 100)}%`;
-    rangePhotoPanX.value = state.post.photoPanX;
-    valPhotoPanX.textContent = state.post.photoPanX.toFixed(2);
-    rangePhotoPanY.value = state.post.photoPanY;
-    valPhotoPanY.textContent = state.post.photoPanY.toFixed(2);
+    selectPhotoAspect.value = state.post.photoAspect || 'portrait';
+    selectPhotoFit.value = state.post.photoFit || 'cover';
+    rangePhotoZoom.value = state.post.photoZoom ?? 1;
+    valPhotoZoom.textContent = `${Math.round((state.post.photoZoom ?? 1) * 100)}%`;
+    rangePhotoPanX.value = state.post.photoPanX ?? 0;
+    valPhotoPanX.textContent = (state.post.photoPanX ?? 0).toFixed(2);
+    rangePhotoPanY.value = state.post.photoPanY ?? 0;
+    valPhotoPanY.textContent = (state.post.photoPanY ?? 0).toFixed(2);
 
     toggleTextCover.checked = state.post.showTextCover !== false;
     inputTextTitle.value = state.post.title || '';
@@ -208,18 +321,36 @@
     inputMusicArtist.value = state.post.musicArtist || '';
     inputMusicAccent.value = state.post.musicAccentColor || '#47d5d9';
 
-    rangeBackdropBlur.value = state.post.backdropBlur;
-    valBackdropBlur.textContent = `${state.post.backdropBlur}px`;
-    inputPostText.value = state.post.text;
+    rangeBackdropBlur.value = state.post.backdropBlur ?? 34;
+    valBackdropBlur.textContent = `${state.post.backdropBlur ?? 34}px`;
+    inputPostText.value = state.post.text || '';
 
     syncDoctorUI();
     toggleLiked.checked = Boolean(state.post.liked);
     renderCustomLikeList();
     renderCommentEditorList();
 
+    // Tab 3: Feed Wall controls
+    toggleBgFeed.checked = state.showBackgroundFeed !== false;
+    rangeDimOpacity.value = state.dimOpacity ?? 0.42;
+    valDimOpacity.textContent = `${Math.round((state.dimOpacity ?? 0.42) * 100)}%`;
+    rangeFeedScroll.value = state.feedScrollY ?? 0;
+    valFeedScroll.textContent = `${Math.round(state.feedScrollY ?? 0)}px`;
+    renderFeedCardEditorList();
+
+    // Tab 4: Canvas & Appearance controls
+    const resKey = `${state.canvasWidth}x${state.canvasHeight}`;
+    const presets = ['2412x1080', '1920x1080', '2560x1440'];
+    selectResolution.value = presets.includes(resKey) ? resKey : 'custom';
+    customResRow.style.display = selectResolution.value === 'custom' ? 'flex' : 'none';
+    inputCanvasW.value = state.canvasWidth;
+    inputCanvasH.value = state.canvasHeight;
+    selectFilterIcon.value = state.filterIcon || 'all';
+    inputFilterLabel.value = state.filterLabel ?? '全部';
+
     selectCleanBg.value = state.cleanBg;
     toggleCardTruncate.checked = state.cardTruncate !== false;
-    toggleCardShowAuthor.checked = Boolean(state.cardShowAuthor);
+    toggleCardShowAuthor.checked = state.cardShowAuthor !== false;
     toggleMusicCardCaption.checked = Boolean(state.post.showMusicCardCaption);
 
     scheduleRender();
@@ -276,6 +407,11 @@
   function requestItemAvatarUpload(cb, title = '裁剪头像') {
     avatarUploadTarget = { cb, title };
     fileItemAvatarInput.click();
+  }
+
+  function requestCardMediaUpload(cb, cropOpts) {
+    cardMediaUploadTarget = { cb, cropOpts };
+    fileCardPhotoInput.click();
   }
 
   async function cropAndApplyAuthorAvatar(rawUrl) {
@@ -343,6 +479,75 @@
     state.post.photoPanY = 0;
     syncFormFromState();
     showToast('已更新动态配图');
+  }
+
+  // Copy active state.post fields onto a feed card (used when switching active card from feed wall)
+  function snapshotPostIntoCard(card) {
+    const p = state.post;
+    card.postType = p.postType || 'pic';
+    card.windowTitle = p.windowTitle || 'Pic.';
+    card.authorName = p.authorName || '';
+    card.authorAvatar = p.authorAvatar || '';
+    card.photoData = p.photoData || '';
+    card.photoAspect = p.photoAspect || 'portrait';
+    card.photoFit = p.photoFit || 'cover';
+    card.photoZoom = p.photoZoom ?? 1;
+    card.photoPanX = p.photoPanX ?? 0;
+    card.photoPanY = p.photoPanY ?? 0;
+    card.showTextCover = p.showTextCover !== false;
+    card.title = p.title || 'Rhodes Island';
+    card.textCoverColor = p.textCoverColor || '#23c7c9';
+    card.textCoverCustom = p.textCoverCustom || '';
+    card.musicTitle = p.musicTitle || '星海回响';
+    card.musicArtist = p.musicArtist || 'MSR';
+    card.musicAccentColor = p.musicAccentColor || '#47d5d9';
+    card.showMusicCardCaption = Boolean(p.showMusicCardCaption);
+    card.text = p.text || '';
+    card.liked = Boolean(p.liked);
+    card.customLikes = Array.isArray(p.customLikes) ? p.customLikes.map((x) => ({ ...x })) : [];
+    card.comments = Array.isArray(p.comments) ? p.comments.map((x) => ({ ...x })) : [];
+  }
+
+  function loadCardIntoMainPost(cardIndex) {
+    const card = state.feedCards[cardIndex];
+    if (!card) return;
+    if (!card.isMainMirror) {
+      const prevMirror = state.feedCards.find((fc) => fc.isMainMirror);
+      if (prevMirror) {
+        snapshotPostIntoCard(prevMirror);
+        prevMirror.isMainMirror = false;
+      }
+      card.isMainMirror = true;
+      state.post = {
+        ...state.post,
+        postType: card.postType || 'pic',
+        windowTitle: card.windowTitle || (card.postType === 'text' ? 'Text.' : card.postType === 'music' ? 'Music.' : 'Pic.'),
+        authorName: card.authorName || '罗德岛干员',
+        authorAvatar: card.authorAvatar || '',
+        photoData: card.photoData || '',
+        photoAspect: card.photoAspect || 'portrait',
+        photoFit: card.photoFit || 'cover',
+        photoZoom: card.photoZoom ?? 1,
+        photoPanX: card.photoPanX ?? 0,
+        photoPanY: card.photoPanY ?? 0,
+        showTextCover: card.showTextCover !== false,
+        title: card.title || 'Rhodes Island',
+        textCoverColor: card.textCoverColor || '#23c7c9',
+        textCoverCustom: card.textCoverCustom || '',
+        musicTitle: card.musicTitle || '星海回响',
+        musicArtist: card.musicArtist || 'MSR',
+        musicAccentColor: card.musicAccentColor || '#47d5d9',
+        showMusicCardCaption: Boolean(card.showMusicCardCaption),
+        text: card.text || '',
+        liked: Boolean(card.liked),
+        customLikes: Array.isArray(card.customLikes) ? card.customLikes.map((x) => ({ ...x })) : [],
+        comments: Array.isArray(card.comments) ? card.comments.map((x) => ({ ...x })) : [],
+      };
+      rawSources.authorAvatar = '';
+      rawSources.photo = '';
+    }
+    state.mode = 'full_modal';
+    syncFormFromState();
   }
 
   // Custom Likes Editor List (every liker has custom username + custom avatar + cyan highlight toggle)
@@ -562,10 +767,279 @@
     });
   }
 
+  // Feed Wall Card Editor List (Tab 3)
+  function renderFeedCardEditorList() {
+    feedCardList.innerHTML = '';
+    const cards = state.feedCards || [];
+    if (!cards.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:12px;color:#858c96;text-align:center;padding:8px 0;';
+      empty.textContent = '暂无动态流卡片（点击右上角「+ 新增卡片」添加）';
+      feedCardList.appendChild(empty);
+      return;
+    }
+
+    cards.forEach((card, idx) => {
+      const box = document.createElement('div');
+      box.className = 'list-item';
+
+      if (card.isMainMirror) {
+        const head = document.createElement('div');
+        head.className = 'list-item-head';
+
+        const avBtn = document.createElement('div');
+        avBtn.className = 'mini-avatar-btn is-cyan';
+        setAvatarBoxContent(avBtn, state.post.authorAvatar, state.post.authorName);
+        head.appendChild(avBtn);
+
+        const info = document.createElement('div');
+        info.style.cssText = 'flex:1;min-width:0;';
+        info.innerHTML = `<div style="font-size:12px;font-weight:700;color:#1ea8b0;">当前主动态（实时同步）</div>
+          <div style="font-size:11px;color:#7a828c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${state.post.windowTitle || 'Pic.'} · ${state.post.authorName || '未命名'}</div>`;
+        head.appendChild(info);
+
+        const colBtn = document.createElement('button');
+        colBtn.type = 'button';
+        colBtn.className = 'btn btn-sm';
+        colBtn.textContent = (card.column ?? 0) % 2 === 0 ? '左列' : '右列';
+        colBtn.title = '切换所在列';
+        colBtn.addEventListener('click', () => {
+          card.column = ((card.column ?? 0) + 1) % 2;
+          renderFeedCardEditorList();
+          scheduleRender();
+        });
+        head.appendChild(colBtn);
+
+        const goBtn = document.createElement('button');
+        goBtn.type = 'button';
+        goBtn.className = 'btn btn-sm';
+        goBtn.textContent = '去编辑';
+        goBtn.addEventListener('click', () => {
+          document.querySelector('.tab-btn[data-tab="post"]')?.click();
+        });
+        head.appendChild(goBtn);
+
+        box.appendChild(head);
+        feedCardList.appendChild(box);
+        return;
+      }
+
+      const ptype = card.postType || 'pic';
+      const head = document.createElement('div');
+      head.className = 'list-item-head';
+
+      const avBtn = document.createElement('button');
+      avBtn.type = 'button';
+      avBtn.className = 'mini-avatar-btn';
+      avBtn.title = '点击上传卡片作者头像';
+      setAvatarBoxContent(avBtn, card.authorAvatar, card.authorName);
+      avBtn.addEventListener('click', () => {
+        requestItemAvatarUpload((dataUrl) => {
+          card.authorAvatar = dataUrl;
+          renderFeedCardEditorList();
+          scheduleRender();
+        }, '裁剪卡片作者头像');
+      });
+      head.appendChild(avBtn);
+
+      const nameIn = document.createElement('input');
+      nameIn.type = 'text';
+      nameIn.value = card.authorName || '';
+      nameIn.placeholder = '作者名';
+      nameIn.style.flex = '1';
+      nameIn.addEventListener('input', () => {
+        card.authorName = nameIn.value;
+        if (!card.authorAvatar) setAvatarBoxContent(avBtn, '', card.authorName);
+        scheduleRender();
+      });
+      head.appendChild(nameIn);
+
+      const typeSel = document.createElement('select');
+      typeSel.style.width = '76px';
+      typeSel.innerHTML = '<option value="pic">Pic.</option><option value="text">Text.</option><option value="music">Music.</option>';
+      typeSel.value = ptype;
+      typeSel.addEventListener('change', () => {
+        card.postType = typeSel.value;
+        card.windowTitle = typeSel.value === 'text' ? 'Text.' : typeSel.value === 'music' ? 'Music.' : 'Pic.';
+        if (typeSel.value === 'text' && !card.title) card.title = 'Rhodes Island';
+        if (typeSel.value === 'music' && !card.musicTitle) {
+          card.musicTitle = '星海回响';
+          card.musicArtist = 'MSR';
+        }
+        renderFeedCardEditorList();
+        scheduleRender();
+      });
+      head.appendChild(typeSel);
+
+      const colBtn = document.createElement('button');
+      colBtn.type = 'button';
+      colBtn.className = 'btn btn-sm';
+      colBtn.textContent = (card.column ?? 0) % 2 === 0 ? '左列' : '右列';
+      colBtn.addEventListener('click', () => {
+        card.column = ((card.column ?? 0) + 1) % 2;
+        renderFeedCardEditorList();
+        scheduleRender();
+      });
+      head.appendChild(colBtn);
+
+      const likeBtn = document.createElement('button');
+      likeBtn.type = 'button';
+      likeBtn.className = 'btn btn-sm';
+      likeBtn.textContent = card.liked ? '已赞' : '未赞';
+      likeBtn.style.color = card.liked ? '#1ea8b0' : '';
+      likeBtn.style.borderColor = card.liked ? '#28ddd6' : '';
+      likeBtn.addEventListener('click', () => {
+        card.liked = !card.liked;
+        renderFeedCardEditorList();
+        scheduleRender();
+      });
+      head.appendChild(likeBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-sm btn-danger';
+      delBtn.textContent = '删';
+      delBtn.addEventListener('click', () => {
+        cards.splice(idx, 1);
+        renderFeedCardEditorList();
+        scheduleRender();
+      });
+      head.appendChild(delBtn);
+
+      box.appendChild(head);
+
+      // Type-specific media / cover controls
+      const mediaRow = document.createElement('div');
+      mediaRow.className = 'field-row';
+
+      if (ptype === 'pic') {
+        const upPhotoBtn = document.createElement('button');
+        upPhotoBtn.type = 'button';
+        upPhotoBtn.className = 'btn btn-sm';
+        upPhotoBtn.style.flex = '1';
+        upPhotoBtn.textContent = card.photoData ? '更换/裁剪配图' : '上传配图';
+        upPhotoBtn.addEventListener('click', () => {
+          requestCardMediaUpload(
+            (res) => {
+              card.photoData = res.dataUrl;
+              renderFeedCardEditorList();
+              scheduleRender();
+              showToast('已更新卡片配图');
+            },
+            { shape: 'rect', ratio: 1 / 1.38, title: '裁剪卡片配图', outMaxSize: 960 }
+          );
+        });
+        mediaRow.appendChild(upPhotoBtn);
+
+        if (card.photoData) {
+          const clrPhoto = document.createElement('button');
+          clrPhoto.type = 'button';
+          clrPhoto.className = 'btn btn-sm';
+          clrPhoto.textContent = '清图';
+          clrPhoto.addEventListener('click', () => {
+            card.photoData = '';
+            renderFeedCardEditorList();
+            scheduleRender();
+          });
+          mediaRow.appendChild(clrPhoto);
+        }
+      } else if (ptype === 'text') {
+        const titleIn = document.createElement('input');
+        titleIn.type = 'text';
+        titleIn.value = card.title || 'Rhodes Island';
+        titleIn.placeholder = '封面坐标标题';
+        titleIn.style.flex = '1';
+        titleIn.addEventListener('input', () => {
+          card.title = titleIn.value;
+          scheduleRender();
+        });
+        mediaRow.appendChild(titleIn);
+
+        const colIn = document.createElement('input');
+        colIn.type = 'color';
+        colIn.value = card.textCoverColor || '#23c7c9';
+        colIn.style.cssText = 'width:40px;height:32px;padding:2px;cursor:pointer;';
+        colIn.addEventListener('input', () => {
+          card.textCoverColor = colIn.value;
+          scheduleRender();
+        });
+        mediaRow.appendChild(colIn);
+
+        const upCover = document.createElement('button');
+        upCover.type = 'button';
+        upCover.className = 'btn btn-sm';
+        upCover.textContent = card.textCoverCustom ? '换底图' : '传底图';
+        upCover.addEventListener('click', () => {
+          requestCardMediaUpload(
+            (res) => {
+              card.textCoverCustom = res.dataUrl;
+              renderFeedCardEditorList();
+              scheduleRender();
+            },
+            { shape: 'rect', ratio: 1.456, title: '裁剪文字封面底图', outMaxSize: 960 }
+          );
+        });
+        mediaRow.appendChild(upCover);
+      } else if (ptype === 'music') {
+        const mTitle = document.createElement('input');
+        mTitle.type = 'text';
+        mTitle.value = card.musicTitle || '';
+        mTitle.placeholder = '曲名';
+        mTitle.style.flex = '1';
+        mTitle.addEventListener('input', () => {
+          card.musicTitle = mTitle.value;
+          scheduleRender();
+        });
+        mediaRow.appendChild(mTitle);
+
+        const mArtist = document.createElement('input');
+        mArtist.type = 'text';
+        mArtist.value = card.musicArtist || '';
+        mArtist.placeholder = '音乐人';
+        mArtist.style.width = '88px';
+        mArtist.addEventListener('input', () => {
+          card.musicArtist = mArtist.value;
+          scheduleRender();
+        });
+        mediaRow.appendChild(mArtist);
+
+        const upAlbum = document.createElement('button');
+        upAlbum.type = 'button';
+        upAlbum.className = 'btn btn-sm';
+        upAlbum.textContent = card.photoData ? '换封面' : '传封面';
+        upAlbum.addEventListener('click', () => {
+          requestCardMediaUpload(
+            (res) => {
+              card.photoData = res.dataUrl;
+              renderFeedCardEditorList();
+              scheduleRender();
+            },
+            { shape: 'rect', ratio: 1, title: '裁剪专辑封面', outMaxSize: 720 }
+          );
+        });
+        mediaRow.appendChild(upAlbum);
+      }
+
+      box.appendChild(mediaRow);
+
+      const textIn = document.createElement('input');
+      textIn.type = 'text';
+      textIn.value = card.text || '';
+      textIn.placeholder = '卡片文案（支持 [闪电] [开心] 等矢量表情）';
+      textIn.addEventListener('input', () => {
+        card.text = textIn.value;
+        scheduleRender();
+      });
+      box.appendChild(textIn);
+
+      feedCardList.appendChild(box);
+    });
+  }
+
   // Clean Local Templates (Zero Official Game Art)
   function applyPreset(key) {
-    if (key === 'pic_modal') {
-      state.mode = 'clean_modal';
+    if (key === 'pic_full') {
+      state.mode = 'full_modal';
       state.post = {
         ...state.post,
         postType: 'pic',
@@ -577,9 +1051,9 @@
         customLikes: [],
         comments: [],
       };
-      showToast('已切换为「图文详情弹窗」模板');
+      showToast('已切换为「全屏图文详情」模板');
     } else if (key === 'text_modal') {
-      state.mode = 'clean_modal';
+      state.mode = 'full_modal';
       state.post = {
         ...state.post,
         postType: 'text',
@@ -595,7 +1069,7 @@
       };
       showToast('已切换为「纯文公告弹窗」模板');
     } else if (key === 'music_modal') {
-      state.mode = 'clean_modal';
+      state.mode = 'full_modal';
       state.post = {
         ...state.post,
         postType: 'music',
@@ -613,9 +1087,10 @@
         ],
       };
       showToast('已切换为「音乐分享弹窗」模板');
-    } else if (key === 'feed_card_demo') {
-      state.mode = 'feed_card';
-      showToast('已切换为「频道首页单张卡片」模式');
+    } else if (key === 'feed_wall') {
+      state.mode = 'feed';
+      state.feedScrollY = 0;
+      showToast('已切换为「频道首页动态流」全景模式');
     }
     syncFormFromState();
   }
@@ -630,7 +1105,13 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const safeName = (state.post.authorName || 'RICC').replace(/[\\/:*?"<>|]/g, '_');
-      const tag = state.mode === 'feed_card' ? 'card' : 'modal';
+      const tags = {
+        full_modal: 'full',
+        feed: 'feed',
+        clean_modal: 'modal',
+        feed_card: 'card',
+      };
+      const tag = tags[state.mode] || 'full';
       const ts = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
       a.href = url;
       a.download = `RICC_${tag}_${safeName}_${ts}.png`;
@@ -697,6 +1178,9 @@
         const loaded = JSON.parse(await file.text());
         Object.assign(state, loaded);
         if (loaded.post) state.post = { ...state.post, ...loaded.post };
+        if (!Array.isArray(state.feedCards) || !state.feedCards.length) {
+          state.feedCards = makeDefaultFeedCards();
+        }
         syncFormFromState();
         showToast('已成功导入工程配置');
       } catch {
@@ -711,6 +1195,7 @@
       if (!state.post.authorAvatar) {
         setAvatarBoxContent(authorAvatarBox, '', state.post.authorName);
       }
+      renderFeedCardEditorList();
       scheduleRender();
     });
     authorAvatarBox.addEventListener('click', () => fileAvatarInput.click());
@@ -732,7 +1217,7 @@
       await cropAndApplyAuthorAvatar(rawUrl);
     });
 
-    // Reusable per-item circle avatar upload (Doctor / Liker / Comment)
+    // Reusable per-item circle avatar upload (Doctor / Liker / Comment / Feed Card Author)
     fileItemAvatarInput.addEventListener('change', async (e) => {
       const f = e.target.files[0];
       const target = avatarUploadTarget;
@@ -747,6 +1232,22 @@
           outMaxSize: 320,
         });
         if (res) target.cb(res.dataUrl);
+      }
+    });
+
+    // Reusable per-card media upload (Feed Card Pic / Text Cover / Album Cover)
+    fileCardPhotoInput.addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      const target = cardMediaUploadTarget;
+      cardMediaUploadTarget = null;
+      fileCardPhotoInput.value = '';
+      if (f && target) {
+        const rawUrl = await readFileAsDataURL(f);
+        const res = await CROPPER.open({
+          imageSrc: rawUrl,
+          ...(target.cropOpts || { shape: 'rect', ratio: 1 / 1.38, title: '裁剪图片', outMaxSize: 960 }),
+        });
+        if (res) target.cb(res);
       }
     });
 
@@ -765,6 +1266,7 @@
 
     inputWindowTitle.addEventListener('input', () => {
       state.post.windowTitle = inputWindowTitle.value;
+      renderFeedCardEditorList();
       scheduleRender();
     });
 
@@ -900,7 +1402,7 @@
         syncDoctorUI();
         renderCommentEditorList();
         scheduleRender();
-      });
+      }, '裁剪博士头像');
     });
 
     document.getElementById('btnClearDrAvatar').addEventListener('click', () => {
@@ -952,7 +1454,85 @@
       scheduleRender();
     });
 
-    // Appearance & Feed Card options
+    // Tab 3: Feed Wall controls
+    toggleBgFeed.addEventListener('change', () => {
+      state.showBackgroundFeed = toggleBgFeed.checked;
+      scheduleRender();
+    });
+    rangeDimOpacity.addEventListener('input', () => {
+      state.dimOpacity = parseFloat(rangeDimOpacity.value);
+      valDimOpacity.textContent = `${Math.round(state.dimOpacity * 100)}%`;
+      scheduleRender();
+    });
+    rangeFeedScroll.addEventListener('input', () => {
+      state.feedScrollY = parseInt(rangeFeedScroll.value, 10);
+      valFeedScroll.textContent = `${state.feedScrollY}px`;
+      scheduleRender();
+    });
+    document.getElementById('btnAddFeedCard').addEventListener('click', () => {
+      const nextCol = state.feedCards.length % 2;
+      state.feedCards.push({
+        id: 'fc_' + Date.now(),
+        column: nextCol,
+        postType: 'pic',
+        windowTitle: 'Pic.',
+        authorName: `干员${state.feedCards.length + 1}`,
+        authorAvatar: '',
+        photoData: '',
+        photoAspect: 'portrait',
+        photoFit: 'cover',
+        photoZoom: 1,
+        photoPanX: 0,
+        photoPanY: 0,
+        text: '分享一张新的日常记录！[星星]',
+        liked: false,
+        customLikes: [],
+        comments: [],
+      });
+      renderFeedCardEditorList();
+      scheduleRender();
+      showToast('已添加新卡片到动态流墙');
+    });
+
+    // Tab 4: Canvas Resolution, Filter Widget, Appearance & Feed Card options
+    selectResolution.addEventListener('change', () => {
+      const v = selectResolution.value;
+      if (v === 'custom') {
+        customResRow.style.display = 'flex';
+      } else {
+        customResRow.style.display = 'none';
+        const [w, h] = v.split('x').map((n) => parseInt(n, 10));
+        state.canvasWidth = w;
+        state.canvasHeight = h;
+        inputCanvasW.value = w;
+        inputCanvasH.value = h;
+        scheduleRender();
+      }
+    });
+    const onCustomResChange = () => {
+      const w = Math.max(960, Math.min(3840, parseInt(inputCanvasW.value, 10) || 2412));
+      const h = Math.max(540, Math.min(2160, parseInt(inputCanvasH.value, 10) || 1080));
+      state.canvasWidth = w;
+      state.canvasHeight = h;
+      scheduleRender();
+    };
+    inputCanvasW.addEventListener('change', onCustomResChange);
+    inputCanvasH.addEventListener('change', onCustomResChange);
+
+    selectFilterIcon.addEventListener('change', () => {
+      state.filterIcon = selectFilterIcon.value;
+      const defaultLabels = { all: '全部', favorites: '我的赞', hashtag: '标签' };
+      if (Object.values(defaultLabels).includes(state.filterLabel)) {
+        state.filterLabel = defaultLabels[state.filterIcon];
+        inputFilterLabel.value = state.filterLabel;
+      }
+      scheduleRender();
+    });
+    inputFilterLabel.addEventListener('input', () => {
+      state.filterLabel = inputFilterLabel.value;
+      scheduleRender();
+    });
+
     selectCleanBg.addEventListener('change', () => {
       state.cleanBg = selectCleanBg.value;
       scheduleRender();
@@ -1011,7 +1591,7 @@
       }
     });
 
-    // Interactive canvas click on Like button
+    // Interactive canvas hit-testing (Like button, Feed Card click, Modal backdrop close, Wheel scroll)
     function canvasPointFromEvent(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -1022,19 +1602,54 @@
 
     canvas.addEventListener('mousemove', (e) => {
       const pt = canvasPointFromEvent(e);
-      const hit = hitRegions.find((h) => pt.x >= h.rect.x && pt.x <= h.rect.x + h.rect.w && pt.y >= h.rect.y && pt.y <= h.rect.y + h.rect.h);
-      canvas.style.cursor = hit ? 'pointer' : 'default';
+      const hit = hitRegions.find(
+        (h) => pt.x >= h.rect.x && pt.x <= h.rect.x + h.rect.w && pt.y >= h.rect.y && pt.y <= h.rect.y + h.rect.h
+      );
+      canvas.style.cursor = hit && hit.type !== 'modal_inside' ? 'pointer' : 'default';
     });
 
     canvas.addEventListener('click', (e) => {
       const pt = canvasPointFromEvent(e);
-      const hit = hitRegions.find((h) => pt.x >= h.rect.x && pt.x <= h.rect.x + h.rect.w && pt.y >= h.rect.y && pt.y <= h.rect.y + h.rect.h);
-      if (hit && hit.type === 'modal_like') {
+      const hit = hitRegions.find(
+        (h) => pt.x >= h.rect.x && pt.x <= h.rect.x + h.rect.w && pt.y >= h.rect.y && pt.y <= h.rect.y + h.rect.h
+      );
+      if (!hit || hit.type === 'modal_inside') return;
+
+      if (hit.type === 'modal_like') {
         state.post.liked = !state.post.liked;
         toggleLiked.checked = state.post.liked;
         scheduleRender();
+      } else if (hit.type === 'modal_close') {
+        state.mode = 'feed';
+        syncFormFromState();
+      } else if (hit.type === 'feed_like') {
+        const card = state.feedCards[hit.cardIndex];
+        if (!card) return;
+        if (card.isMainMirror) {
+          state.post.liked = !state.post.liked;
+          toggleLiked.checked = state.post.liked;
+        } else {
+          card.liked = !card.liked;
+          renderFeedCardEditorList();
+        }
+        scheduleRender();
+      } else if (hit.type === 'feed_card') {
+        loadCardIntoMainPost(hit.cardIndex);
       }
     });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (state.mode !== 'feed') return;
+        e.preventDefault();
+        state.feedScrollY = Math.max(0, Math.min(900, (state.feedScrollY || 0) + e.deltaY * 0.5));
+        rangeFeedScroll.value = Math.round(state.feedScrollY);
+        valFeedScroll.textContent = `${Math.round(state.feedScrollY)}px`;
+        scheduleRender();
+      },
+      { passive: false }
+    );
   }
 
   initEmojiBar();

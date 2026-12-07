@@ -124,42 +124,70 @@
   }
 
   /**
-   * Optional procedural clean wireframe backdrop for clean_modal / feed_card modes.
+   * Draw a 5-pointed hollow star (for the upper-left procedural starburst band).
    */
-  function drawProceduralWireframeBg(ctx, W, H, S) {
+  function drawOutlinedStar(ctx, cx, cy, outerR, fill, stroke, lw) {
+    const innerR = outerR * 0.42;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const x = cx + Math.cos(ang) * r;
+      const y = cy + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+
+  /**
+   * Procedural 3D wireframe terrain backdrop.
+   * When `includeDecor` is true (full_modal / feed modes), also draws hollow CHANNEL display text,
+   * upper-left starburst divider, decorative orbit rings, and bottom telemetry watermark.
+   */
+  function drawProceduralWireframeBg(ctx, W, H, S, includeDecor = false) {
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#C5C7CA');
-    bgGrad.addColorStop(0.55, '#CCCFD2');
-    bgGrad.addColorStop(1, '#BABDC1');
+    bgGrad.addColorStop(0, '#BCBEC1');
+    bgGrad.addColorStop(0.5, '#C4C6C9');
+    bgGrad.addColorStop(1, '#B5B7BA');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    const horizonY = H * 0.48;
-    const cols = 30;
-    const rows = 18;
-    const vanishX = W * 0.5;
+    const horizonY = H * 0.50;
+    const cols = includeDecor ? 40 : 30;
+    const rows = includeDecor ? 24 : 18;
+    const vanishX = W * 0.49;
     function project(gx, gz) {
-      const depth = Math.pow(gz, 1.8);
-      const spread = 0.3 + depth * 2.1;
+      const depth = Math.pow(gz, 1.82);
+      const spread = 0.28 + depth * 2.15;
       const sx = vanishX + gx * W * 0.48 * spread;
-      const hill = Math.sin(gx * 3.0 + gz * 4.2) * 0.02 + Math.cos(gx * 4.8 - gz * 3.1) * 0.012;
-      const sy = horizonY + depth * (H - horizonY) * 1.15 - hill * H * (0.25 + depth * 0.85);
+      const hill =
+        Math.sin(gx * 3.0 + gz * 4.4) * 0.022 +
+        Math.cos(gx * 5.0 - gz * 3.1) * 0.014 +
+        Math.sin(gx * 1.4 - 0.8) * 0.024 * (1 - gz * 0.5);
+      const sy = horizonY + depth * (H - horizonY) * 1.15 - hill * H * (0.25 + depth * 0.88);
       return [sx, sy];
     }
     const grid = [];
     for (let r = 0; r <= rows; r++) {
-      const gz = 0.04 + (r / rows) * 0.98;
+      const gz = 0.03 + (r / rows) * 0.99;
       const rowPts = [];
       for (let c = 0; c <= cols; c++) {
-        rowPts.push(project(-1.5 + (c / cols) * 3.0, gz));
+        rowPts.push(project(-1.6 + (c / cols) * 3.2, gz));
       }
       grid.push({ gz, pts: rowPts });
     }
     for (let r = 0; r <= rows; r++) {
       const { gz, pts } = grid[r];
-      ctx.strokeStyle = `rgba(60, 64, 70, ${Math.min(0.36, Math.pow(gz, 1.1) * 0.40).toFixed(3)})`;
-      ctx.lineWidth = (0.8 + gz * 1.0) * S;
+      ctx.strokeStyle = `rgba(60, 64, 70, ${Math.min(0.40, Math.pow(gz, 1.1) * 0.44).toFixed(3)})`;
+      ctx.lineWidth = (0.8 + gz * 1.05) * S;
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
       ctx.stroke();
@@ -171,15 +199,288 @@
         if (r === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = 'rgba(60, 64, 70, 0.22)';
-      ctx.lineWidth = 1.05 * S;
+      const grad = ctx.createLinearGradient(0, horizonY, 0, H);
+      grad.addColorStop(0, 'rgba(60, 63, 68, 0.04)');
+      grad.addColorStop(0.4, 'rgba(60, 63, 68, 0.22)');
+      grad.addColorStop(1, 'rgba(55, 58, 63, 0.44)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.1 * S;
       ctx.stroke();
     }
-    const mist = ctx.createLinearGradient(0, horizonY - 15 * S, 0, horizonY + 110 * S);
-    mist.addColorStop(0, 'rgba(204, 207, 210, 1)');
-    mist.addColorStop(1, 'rgba(204, 207, 210, 0)');
+    const mist = ctx.createLinearGradient(0, horizonY - 20 * S, 0, horizonY + 130 * S);
+    mist.addColorStop(0, 'rgba(196, 198, 201, 1)');
+    mist.addColorStop(0.5, 'rgba(196, 198, 201, 0.55)');
+    mist.addColorStop(1, 'rgba(196, 198, 201, 0)');
     ctx.fillStyle = mist;
-    ctx.fillRect(0, horizonY - 20 * S, W, 140 * S);
+    ctx.fillRect(0, horizonY - 25 * S, W, 160 * S);
+    ctx.restore();
+
+    if (!includeDecor) return;
+
+    // Giant hollow outlined display text across background
+    ctx.save();
+    ctx.font = `900 ${Math.round(118 * S)}px ${FONT_HERO}, "Arial Black", ${FONT_SANS}`;
+    ctx.strokeStyle = 'rgba(78, 82, 88, 0.42)';
+    ctx.lineWidth = 2.2 * S;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.strokeText('RHODES ISLAND COMMUNICATION CHANNEL', W * 0.52, H * 0.31);
+    ctx.restore();
+
+    // Decorative orbiting circles + ">:D" motif on lower right (pure vector)
+    ctx.save();
+    const ox = W * 0.80;
+    const oy = H * 0.78;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 3.2 * S;
+    ctx.beginPath();
+    ctx.arc(ox - 110 * S, oy - 85 * S, 78 * S, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(62, 66, 72, 0.45)';
+    ctx.lineWidth = 1.6 * S;
+    ctx.beginPath();
+    ctx.arc(ox - 110 * S, oy - 85 * S, 81 * S, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ox + 20 * S, oy + 72 * S, 195 * S, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = `700 ${Math.round(36 * S)}px ${FONT_MONO}`;
+    ctx.lineWidth = 2.5 * S;
+    ctx.strokeStyle = 'rgba(48, 52, 58, 0.72)';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.strokeText('>:D', ox + 40 * S, oy - 74 * S);
+    ctx.fillText('>:D', ox + 40 * S, oy - 74 * S);
+    ctx.restore();
+
+    // Upper-left procedural bifurcated star divider
+    ctx.save();
+    const starLineY = 194 * S;
+    const xStart = 0;
+    const xFork = 240 * S;
+    const xEnd = 468 * S;
+    const yUp = 102 * S;
+    const yDn = 278 * S;
+
+    function drawDoubleTrack(x1, y1, x2, y2) {
+      ctx.lineWidth = 5.2 * S;
+      ctx.strokeStyle = 'rgba(65, 68, 72, 0.74)';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.lineWidth = 2.4 * S;
+      ctx.strokeStyle = '#C8CACD';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    drawDoubleTrack(xStart, starLineY, xFork, starLineY);
+    drawDoubleTrack(xFork, starLineY, xEnd, yUp);
+    drawDoubleTrack(xFork, starLineY, xEnd, yDn);
+
+    const starR = 12.5 * S;
+    for (let i = 0; i < 4; i++) {
+      const sx = (58 + i * 48) * S;
+      drawOutlinedStar(ctx, sx, starLineY - 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
+      drawOutlinedStar(ctx, sx, starLineY + 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
+    }
+    for (let i = 1; i <= 4; i++) {
+      const t = i / 4.4;
+      const ux = xFork + (xEnd - xFork) * t;
+      const uy = starLineY + (yUp - starLineY) * t;
+      const dy = starLineY + (yDn - starLineY) * t;
+      drawOutlinedStar(ctx, ux - 8 * S, uy - 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
+      drawOutlinedStar(ctx, ux - 8 * S, dy + 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
+    }
+    ctx.restore();
+
+    // Bottom-left subtle monospace telemetry watermark
+    ctx.save();
+    ctx.font = `400 ${Math.round(18.5 * S)}px ${FONT_MONO}`;
+    ctx.fillStyle = 'rgba(245, 247, 250, 0.38)';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    const footY = H * 0.902;
+    const lineGap = 27 * S;
+    ctx.fillText('LINK UP AND LIVE REAL.', 48 * S, footY);
+    ctx.fillText(
+      "INTRODUCING THE RHODES ISLAND COMMUNICATION CHANNEL (RICC): THE ULTIMATE SOLUTION TO OUR OPERATORS' DEMAND FOR SOCIAL CONNECTION.",
+      48 * S,
+      footY + lineGap
+    );
+    ctx.fillText('ACCESS NOW', 48 * S, footY + lineGap * 2);
+    ctx.restore();
+  }
+
+  /**
+   * Top-left floating pill header (100% pure vector + open-source SourceCodePro-Medium).
+   */
+  function drawHeaderPill(ctx, S) {
+    ctx.save();
+    const x = 27 * S;
+    const y = 14 * S;
+    const w = 786 * S;
+    const h = 122 * S;
+    const r = h / 2;
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
+    ctx.shadowBlur = 18 * S;
+    ctx.shadowOffsetY = 6 * S;
+    roundRectPath(ctx, x, y, w, h, r);
+    ctx.fillStyle = '#EAECEF';
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    const ax = x + 46 * S;
+    const ay = y + h / 2;
+    ctx.strokeStyle = '#121315';
+    ctx.lineWidth = 4.4 * S;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ax + 78 * S, ay);
+    ctx.lineTo(ax, ay);
+    ctx.moveTo(ax + 25 * S, ay - 23 * S);
+    ctx.lineTo(ax, ay);
+    ctx.lineTo(ax + 25 * S, ay + 23 * S);
+    ctx.stroke();
+
+    drawRibbonIcon(ctx, x + 250 * S, ay + 2 * S, 70 * S, CYAN);
+
+    ctx.fillStyle = '#151618';
+    ctx.font = `400 ${Math.round(33 * S)}px ${FONT_MONO}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText('-/', x + 302 * S, ay + 1 * S);
+
+    ctx.font = `400 ${Math.round(28 * S)}px ${FONT_MONO}`;
+    ctx.fillStyle = '#141517';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Rhodes Island', x + 354 * S, y + 55 * S);
+    ctx.fillText('Communication Channel.', x + 354 * S, y + 91 * S);
+    ctx.restore();
+  }
+
+  /**
+   * Bottom-left procedural 3D sphere cluster filter widget + floating pill badge.
+   */
+  function drawFilterWidget(ctx, H, S, filterIcon, label) {
+    ctx.save();
+    const cx = 148 * S;
+    const cy = H * 0.835;
+    const r = 27 * S;
+    const gap = 58 * S;
+
+    // Outer curved parentheses (   )
+    ctx.strokeStyle = '#2B2E32';
+    ctx.lineWidth = 10.5 * S;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx - 24 * S, cy - 2 * S, 54 * S, Math.PI * 0.82, Math.PI * 1.18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + 24 * S, cy - 2 * S, 54 * S, -Math.PI * 0.18, Math.PI * 0.18);
+    ctx.stroke();
+
+    function drawSphere(sx, sy, rad, isDark, hasTail) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
+      ctx.shadowBlur = 12 * S;
+      ctx.shadowOffsetY = 6 * S;
+      ctx.beginPath();
+      if (hasTail) {
+        ctx.arc(sx, sy, rad, Math.PI * 0.42, Math.PI * 2.34);
+        ctx.quadraticCurveTo(sx + rad * 0.12, sy + rad * 1.25, sx - rad * 0.24, sy + rad * 1.38);
+        ctx.quadraticCurveTo(
+          sx - rad * 0.1,
+          sy + rad * 1.05,
+          sx + Math.cos(Math.PI * 0.42) * rad,
+          sy + Math.sin(Math.PI * 0.42) * rad
+        );
+        ctx.closePath();
+      } else {
+        ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+      }
+      const grad = ctx.createRadialGradient(sx - rad * 0.3, sy - rad * 0.35, rad * 0.1, sx, sy, rad * 1.15);
+      if (isDark) {
+        grad.addColorStop(0, '#555A60');
+        grad.addColorStop(0.55, '#2E3136');
+        grad.addColorStop(1, '#181A1D');
+      } else {
+        grad.addColorStop(0, '#5AF2EA');
+        grad.addColorStop(0.52, '#22C2BE');
+        grad.addColorStop(1, '#0F6A6E');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (filterIcon === 'favorites') {
+      // Procedural 3D-shaded ribbon + dark dot
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
+      ctx.shadowBlur = 14 * S;
+      ctx.shadowOffsetY = 6 * S;
+      drawRibbonIcon(ctx, cx - 6 * S, cy + 6 * S, 96 * S, '#24C7C3');
+      ctx.restore();
+      drawSphere(cx + 30 * S, cy - 30 * S, 19 * S, true, false);
+    } else if (filterIcon === 'hashtag') {
+      // Procedural 3D-styled cyan/dark "#" bars
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
+      ctx.shadowBlur = 12 * S;
+      ctx.shadowOffsetY = 6 * S;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 18 * S;
+      ctx.strokeStyle = '#24C7C3';
+      ctx.beginPath();
+      ctx.moveTo(cx - 14 * S, cy - 42 * S);
+      ctx.lineTo(cx - 26 * S, cy + 42 * S);
+      ctx.moveTo(cx + 22 * S, cy - 42 * S);
+      ctx.lineTo(cx + 10 * S, cy + 42 * S);
+      ctx.moveTo(cx - 42 * S, cy - 16 * S);
+      ctx.lineTo(cx + 42 * S, cy - 16 * S);
+      ctx.stroke();
+      ctx.strokeStyle = '#2E3136';
+      ctx.beginPath();
+      ctx.moveTo(cx - 44 * S, cy + 18 * S);
+      ctx.lineTo(cx + 40 * S, cy + 18 * S);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Classic 2x2 sphere cluster
+      drawSphere(cx - gap * 0.48, cy - gap * 0.48, r, false, false);
+      drawSphere(cx + gap * 0.48, cy - gap * 0.48, r, false, false);
+      drawSphere(cx - gap * 0.48, cy + gap * 0.48, r, false, false);
+      drawSphere(cx + gap * 0.48, cy + gap * 0.48, r, true, true);
+    }
+
+    // Floating white pill badge ("全部" / "我的赞" / custom)
+    const tagText = (label || '全部').trim();
+    if (tagText) {
+      ctx.font = `600 ${Math.round(23 * S)}px ${FONT_SANS}`;
+      const tw = ctx.measureText(tagText).width;
+      const pillW = Math.max(78 * S, tw + 34 * S);
+      const pillH = 44 * S;
+      const pillX = cx + 22 * S;
+      const pillY = cy - gap * 0.48 - pillH * 0.65;
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
+      ctx.shadowBlur = 10 * S;
+      ctx.shadowOffsetY = 3 * S;
+      roundRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+      ctx.fillStyle = '#ECEEEF';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.fillStyle = '#18191B';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, pillX + pillW / 2, pillY + pillH / 2 + 1 * S);
+    }
     ctx.restore();
   }
 
@@ -908,6 +1209,11 @@
     ctx.lineTo(closeCX - xr, closeCY + xr);
     ctx.stroke();
 
+    hitRegions.push({
+      type: 'modal_close',
+      rect: { x: closeCX - closeR, y: closeCY - closeR, w: closeR * 2, h: closeR * 2 },
+    });
+
     // Frosted Blurred Backdrop
     const bodyY = modalY + titleBarH;
     const bodyH = modalH - titleBarH;
@@ -996,37 +1302,23 @@
   }
 
   /**
-   * Mode 2: Standalone Channel Feed Card ("频道首页单张卡片").
-   * Matches the official feed card layout pixel-for-pixel:
-   *  - Pure white (#FFFFFF) card shell & thin white top title strip (h = 35/587 * cardW)
-   *  - 100% full-bleed edge-to-edge cover artwork (ZERO left/right/top inner padding!)
-   *  - Author circular avatar + codename overlaid on top-left of the cover
-   *  - Smooth multi-stop white gradient melting the bottom ~15.5% of the cover into white
-   *  - Clean white caption + bottom like bar (padX = 28/587 * cardW, likeDiam = 52/587 * cardW)
+   * Measure & render a single Feed Card box at (x, y, cardW).
+   * Shared by BOTH standalone `feed_card` mode AND the 2-column `feed` / `full_modal` wall!
    */
-  function renderStandaloneFeedCard(canvas, state, hitRegions) {
-    const post = state.post;
+  function measureFeedCardBox(ctx, post, opts, cardW, S) {
     const ptype = post.postType || 'pic';
-    const S = 1.65; // High-DPI scale (card = 969px wide)
-    const padCanvas = Math.round(64 * S);
-    const cardW = Math.round(587 * S);
     const padX = Math.round(28 * S);
-    const radius = Math.round(20 * S);
-
     const hasVisualCover =
       ptype === 'pic' ||
       ptype === 'music' ||
       (ptype === 'text' && post.showTextCover !== false);
 
-    // Official titleBar h = 35 on cardW = 587
     const titleBarH = hasVisualCover ? Math.round(35 * S) : 0;
     const defaultTitle = ptype === 'music' ? 'Music.' : ptype === 'text' ? 'Text.' : 'Pic.';
 
-    // Full-bleed cover height matching official aspect ratios
     let coverH = 0;
     if (hasVisualCover) {
       if (ptype === 'music' || ptype === 'text') {
-        // Official coverAspectRatio = 1.456 (width / height) -> height = cardW / 1.456
         coverH = Math.round(cardW / 1.456);
       } else {
         const aspect = post.photoAspect || 'portrait';
@@ -1037,32 +1329,28 @@
           const r = img.naturalHeight / img.naturalWidth;
           coverH = Math.round(Math.max(cardW * 0.55, Math.min(cardW * 1.55, cardW * r)));
         } else {
-          // Official portrait ratio (~1.38 - 1.414 on Leto/Kirara cards)
-          coverH = Math.round(cardW * 1.38);
+          coverH = Math.round(cardW * (post.cardPhotoRatio || 1.38));
         }
       }
     }
 
-    // Measure bottom caption lines
-    const tmpCtx = canvas.getContext('2d');
     const fontSize = Math.round(25 * S);
     const lineHeight = Math.round(fontSize * 1.48);
-    tmpCtx.font = `500 ${fontSize}px ${FONT_SANS}`;
+    ctx.font = `500 ${fontSize}px ${FONT_SANS}`;
     const textMaxW = cardW - padX * 2;
-    const maxLines = state.cardTruncate !== false ? 2 : 14;
+    const maxLines = opts.truncate !== false ? 2 : 14;
     const lines =
       ptype === 'music' && !post.showMusicCardCaption
         ? []
-        : layoutRichText(tmpCtx, post.text || '', fontSize, textMaxW, maxLines, '#1F2124');
+        : layoutRichText(ctx, post.text || '', fontSize, textMaxW, maxLines, '#1F2124');
     const textBlockH = lines.length > 0 ? lines.length * lineHeight : 0;
 
-    // If text-only card with NO visual cover, author sits above caption; otherwise author overlays cover top-left
-    const inlineAuthorH = !hasVisualCover && state.cardShowAuthor !== false ? Math.round(68 * S) : 0;
+    const showAuthor = opts.showAuthor !== false;
+    const inlineAuthorH = !hasVisualCover && showAuthor ? Math.round(68 * S) : 0;
     const captionTopPad = lines.length > 0 ? Math.round((hasVisualCover ? 10 : 20) * S) : 0;
     const likeTopGap = Math.round((lines.length > 0 ? 18 : 16) * S);
     const likeDiam = Math.round(52 * S);
     const bottomPad = Math.round(22 * S);
-
     const cardH =
       titleBarH +
       coverH +
@@ -1073,62 +1361,62 @@
       likeDiam +
       bottomPad;
 
-    const W = cardW + padCanvas * 2;
-    const H = cardH + padCanvas * 2;
-    if (canvas.width !== W || canvas.height !== H) {
-      canvas.width = W;
-      canvas.height = H;
-    }
+    return {
+      ptype,
+      padX,
+      hasVisualCover,
+      titleBarH,
+      defaultTitle,
+      coverH,
+      fontSize,
+      lineHeight,
+      lines,
+      textBlockH,
+      showAuthor,
+      inlineAuthorH,
+      captionTopPad,
+      likeTopGap,
+      likeDiam,
+      cardH,
+    };
+  }
 
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, W, H);
-
-    // Optional outer backdrop
-    if (state.cleanBg === 'light') {
-      ctx.fillStyle = '#D8DADF';
-      ctx.fillRect(0, 0, W, H);
-    } else if (state.cleanBg === 'wireframe') {
-      drawProceduralWireframeBg(ctx, W, H, S * 0.72);
-    }
-
-    const x = padCanvas;
-    const y = padCanvas;
+  function drawFeedCardBox(ctx, post, likeState, opts, x, y, cardW, S) {
+    const m = measureFeedCardBox(ctx, post, opts, cardW, S);
+    const radius = Math.round(20 * S);
 
     ctx.save();
-    // Card outer shadow + PURE WHITE card shell
     ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
-    ctx.shadowBlur = 32 * S;
-    ctx.shadowOffsetY = 10 * S;
-    roundRectPath(ctx, x, y, cardW, cardH, radius);
+    ctx.shadowBlur = 28 * S;
+    ctx.shadowOffsetY = 9 * S;
+    roundRectPath(ctx, x, y, cardW, m.cardH, radius);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
-    roundRectPath(ctx, x, y, cardW, cardH, radius);
+    roundRectPath(ctx, x, y, cardW, m.cardH, radius);
     ctx.clip();
 
     let curY = y;
 
-    // 1. White Top Title Strip ("Pic." / "Text." / "Music.")
-    if (hasVisualCover) {
+    if (m.hasVisualCover) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(x, curY, cardW, titleBarH);
+      ctx.fillRect(x, curY, cardW, m.titleBarH);
       ctx.fillStyle = '#7D8187';
       ctx.font = `400 ${Math.round(18 * S)}px ${FONT_MONO}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(post.windowTitle || defaultTitle, x + 18 * S, curY + titleBarH / 2 + 1 * S);
-      curY += titleBarH;
+      ctx.fillText(post.windowTitle || m.defaultTitle, x + 18 * S, curY + m.titleBarH / 2 + 1 * S);
+      curY += m.titleBarH;
 
-      // 2. 100% Full-Bleed Edge-to-Edge Cover Artwork (ZERO margins, ZERO inner radius!)
       const coverY = curY;
-      const authorTopOffset = state.cardShowAuthor !== false ? Math.round(86 * S) : 0;
-      if (ptype === 'music') {
-        drawMusicCoverArtwork(ctx, post, x, coverY, cardW, coverH, 0, S, true, authorTopOffset);
-      } else if (ptype === 'text') {
-        drawTextCoverArtwork(ctx, post, x, coverY, cardW, coverH, 0, S, authorTopOffset);
+      const authorTopOffset = m.showAuthor ? Math.round(86 * S) : 0;
+      if (m.ptype === 'music') {
+        drawMusicCoverArtwork(ctx, post, x, coverY, cardW, m.coverH, 0, S, true, authorTopOffset);
+      } else if (m.ptype === 'text') {
+        drawTextCoverArtwork(ctx, post, x, coverY, cardW, m.coverH, 0, S, authorTopOffset);
       } else {
-        drawClippedPhoto(ctx, getCachedImage(post.photoData), x, coverY, cardW, coverH, 0, {
+        drawClippedPhoto(ctx, getCachedImage(post.photoData), x, coverY, cardW, m.coverH, 0, {
           fit: post.photoFit || 'cover',
           zoom: post.photoZoom || 1,
           panX: post.photoPanX || 0,
@@ -1136,10 +1424,10 @@
         });
       }
 
-      // 3. Official Smooth White Bottom Gradient Fade melting cover into white bottom area
-      const fadeH = Math.round(Math.min(coverH * 0.24, 96 * S));
-      const fadeY = coverY + coverH - fadeH;
-      const whiteFade = ctx.createLinearGradient(0, fadeY, 0, coverY + coverH + 2);
+      // Smooth white bottom gradient fade
+      const fadeH = Math.round(Math.min(m.coverH * 0.24, 96 * S));
+      const fadeY = coverY + m.coverH - fadeH;
+      const whiteFade = ctx.createLinearGradient(0, fadeY, 0, coverY + m.coverH + 2);
       whiteFade.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
       whiteFade.addColorStop(0.24, 'rgba(255, 255, 255, 0.14)');
       whiteFade.addColorStop(0.52, 'rgba(255, 255, 255, 0.46)');
@@ -1149,15 +1437,13 @@
       ctx.fillStyle = whiteFade;
       ctx.fillRect(x, fadeY, cardW, fadeH + 2);
 
-      // 4. Author Avatar + Name overlaid on Top-Left of cover (official placement!)
-      if (state.cardShowAuthor !== false) {
+      if (m.showAuthor) {
         const avD = Math.round(62 * S);
         const avX = x + 28 * S;
         const avY = coverY + 24 * S;
-        const useDarkText = ptype === 'music';
+        const useDarkText = m.ptype === 'music';
 
-        // Gentle top readability gradient behind white author text on photo covers
-        if (!useDarkText && ptype === 'pic') {
+        if (!useDarkText && m.ptype === 'pic') {
           const topShade = ctx.createLinearGradient(0, coverY, 0, coverY + 115 * S);
           topShade.addColorStop(0, 'rgba(0, 0, 0, 0.22)');
           topShade.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -1188,52 +1474,135 @@
         ctx.fillText(post.authorName || '未命名作者', avX + avD + 14 * S, avY + avD / 2 + 1 * S);
         ctx.restore();
       }
-
-      curY += coverH;
-    } else if (state.cardShowAuthor !== false) {
-      // Plain text card without visual cover: author header sits at top of white area
+      curY += m.coverH;
+    } else if (m.showAuthor) {
       const avD = Math.round(48 * S);
-      const avCy = curY + inlineAuthorH * 0.58;
-      drawCircularAvatar(ctx, getCachedImage(post.authorAvatar), x + padX + avD / 2, avCy, avD, post.authorName);
+      const avCy = curY + m.inlineAuthorH * 0.58;
+      drawCircularAvatar(ctx, getCachedImage(post.authorAvatar), x + m.padX + avD / 2, avCy, avD, post.authorName);
       ctx.fillStyle = '#33363B';
       ctx.font = `600 ${Math.round(24 * S)}px ${FONT_SANS}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(post.authorName || '未命名作者', x + padX + avD + 12 * S, avCy + 1 * S);
-      curY += inlineAuthorH;
+      ctx.fillText(post.authorName || '未命名作者', x + m.padX + avD + 12 * S, avCy + 1 * S);
+      curY += m.inlineAuthorH;
     }
 
-    // 5. Bottom Pure-White Caption Snippet
-    if (lines.length > 0) {
-      curY += captionTopPad;
-      ctx.font = `500 ${fontSize}px ${FONT_SANS}`;
-      drawRichTextLines(ctx, lines, x + padX, curY, fontSize, lineHeight, '#1F2124');
+    if (m.lines.length > 0) {
+      curY += m.captionTopPad;
+      ctx.font = `500 ${m.fontSize}px ${FONT_SANS}`;
+      drawRichTextLines(ctx, m.lines, x + m.padX, curY, m.fontSize, m.lineHeight, '#1F2124');
 
-      // Subtle white fade on last line when truncated
-      const lastLine = lines[lines.length - 1];
+      const lastLine = m.lines[m.lines.length - 1];
       const isTruncated = lastLine && lastLine.length > 0 && lastLine[lastLine.length - 1].text === '…';
       if (isTruncated) {
-        const tFadeH = lineHeight * 1.05;
-        const tFadeY = curY + textBlockH - tFadeH;
+        const tFadeH = m.lineHeight * 1.05;
+        const tFadeY = curY + m.textBlockH - tFadeH;
         const fg = ctx.createLinearGradient(0, tFadeY, 0, tFadeY + tFadeH);
         fg.addColorStop(0, 'rgba(255, 255, 255, 0)');
         fg.addColorStop(1, 'rgba(255, 255, 255, 0.78)');
         ctx.fillStyle = fg;
         ctx.fillRect(x, tFadeY, cardW, tFadeH + 4 * S);
       }
-      curY += textBlockH;
+      curY += m.textBlockH;
     }
 
-    // 6. Bottom Like Bar
-    const likeCenterY = curY + likeTopGap + likeDiam / 2;
-    const likeHit = drawLikeRow(ctx, state, x + padX, likeCenterY, likeDiam, false, cardW - padX * 2, S);
-    hitRegions.push({ type: 'modal_like', rect: likeHit });
-
+    const likeCenterY = curY + m.likeTopGap + m.likeDiam / 2;
+    const likeHit = drawLikeRow(ctx, likeState, x + m.padX, likeCenterY, m.likeDiam, false, cardW - m.padX * 2, S);
     ctx.restore();
+
+    return {
+      height: m.cardH,
+      hitBox: { x, y, w: cardW, h: m.cardH },
+      likeHitBox: likeHit,
+    };
   }
 
   /**
-   * Main scene render entry point.
+   * Draw the 2-column Channel Feed Wall (used in both `feed` and `full_modal` modes).
+   */
+  function drawFeedWall(ctx, state, W, H, S, hitRegions) {
+    const colW = Math.min(587 * S, (W - 200 * S) / 2.18);
+    const gap = Math.round(colW * 0.104);
+    const totalFeedW = colW * 2 + gap;
+    const startX = (W - totalFeedW) / 2;
+
+    const cards = Array.isArray(state.feedCards) ? state.feedCards : [];
+    const colX = [startX, startX + colW + gap];
+    const scrollOffset = state.mode === 'feed' ? (state.feedScrollY || 0) * S : 0;
+    const colY = [
+      (state.mode === 'feed' ? 148 * S : -260 * S) - scrollOffset,
+      (state.mode === 'feed' ? 148 * S : -180 * S) - scrollOffset,
+    ];
+    const cardGapY = 38 * S;
+
+    cards.forEach((card, idx) => {
+      const displayPost = card.isMainMirror
+        ? { ...state.post, cardPhotoRatio: 1.32 }
+        : card;
+
+      const cardLikeState = card.isMainMirror
+        ? state
+        : {
+            doctorMode: state.doctorMode,
+            doctorUsername: state.doctorUsername,
+            doctorAvatar: state.doctorAvatar,
+            post: {
+              liked: Boolean(displayPost.liked),
+              customLikes: Array.isArray(displayPost.customLikes) ? displayPost.customLikes : [],
+            },
+          };
+
+      const cIdx = typeof card.column === 'number' ? card.column % 2 : colY[0] <= colY[1] ? 0 : 1;
+      const res = drawFeedCardBox(
+        ctx,
+        displayPost,
+        cardLikeState,
+        { truncate: true, showAuthor: state.cardShowAuthor !== false },
+        colX[cIdx],
+        colY[cIdx],
+        colW,
+        S
+      );
+      if (state.mode === 'feed') {
+        hitRegions.push({ type: 'feed_like', cardIndex: idx, rect: res.likeHitBox });
+        hitRegions.push({ type: 'feed_card', cardIndex: idx, rect: res.hitBox });
+      }
+      colY[cIdx] += res.height + cardGapY;
+    });
+  }
+
+  /**
+   * Mode 4: Standalone Channel Feed Card ("首页单张卡片").
+   */
+  function renderStandaloneFeedCard(canvas, state, hitRegions) {
+    const S = 1.65;
+    const padCanvas = Math.round(64 * S);
+    const cardW = Math.round(587 * S);
+    const opts = { truncate: state.cardTruncate !== false, showAuthor: state.cardShowAuthor !== false };
+    const m = measureFeedCardBox(canvas.getContext('2d'), state.post, opts, cardW, S);
+
+    const W = cardW + padCanvas * 2;
+    const H = m.cardH + padCanvas * 2;
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+
+    if (state.cleanBg === 'light') {
+      ctx.fillStyle = '#D8DADF';
+      ctx.fillRect(0, 0, W, H);
+    } else if (state.cleanBg === 'wireframe') {
+      drawProceduralWireframeBg(ctx, W, H, S * 0.72, false);
+    }
+
+    const res = drawFeedCardBox(ctx, state.post, state, opts, padCanvas, padCanvas, cardW, S);
+    hitRegions.push({ type: 'modal_like', rect: res.likeHitBox });
+  }
+
+  /**
+   * Main scene render entry point (4 modes: full_modal, feed, clean_modal, feed_card).
    */
   async function renderScene(canvas, state) {
     if (document.fonts && document.fonts.ready) {
@@ -1255,37 +1624,86 @@
         if (c && c.avatar) srcs.add(c.avatar);
       }
     }
+    if (Array.isArray(state.feedCards)) {
+      for (const fc of state.feedCards) {
+        if (fc && fc.photoData) srcs.add(fc.photoData);
+        if (fc && fc.authorAvatar) srcs.add(fc.authorAvatar);
+        if (fc && fc.textCoverCustom) srcs.add(fc.textCoverCustom);
+      }
+    }
     await Promise.all(Array.from(srcs).map(loadImage));
 
     const hitRegions = [];
-    const mode = state.mode || 'clean_modal';
+    const mode = state.mode || 'full_modal';
 
     if (mode === 'feed_card') {
       renderStandaloneFeedCard(canvas, state, hitRegions);
       return hitRegions;
     }
 
-    // Clean Detail Modal Mode
-    const W = 1860;
-    const H = 920;
+    if (mode === 'clean_modal') {
+      const W = 1860;
+      const H = 920;
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W;
+        canvas.height = H;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, W, H);
+
+      const S = 1.0;
+      if (state.cleanBg === 'light') {
+        ctx.fillStyle = '#D8DADF';
+        ctx.fillRect(0, 0, W, H);
+      } else if (state.cleanBg === 'wireframe') {
+        drawProceduralWireframeBg(ctx, W, H, S, false);
+      }
+
+      const modalW = 1720;
+      const modalH = 798;
+      drawCleanModal(ctx, state, (W - modalW) / 2, (H - modalH) / 2, modalW, modalH, S, hitRegions);
+      return hitRegions;
+    }
+
+    // Full-Screen Shell Modes: `full_modal` (详情全屏截图) and `feed` (频道首页动态流)
+    const W = state.canvasWidth || 2412;
+    const H = state.canvasHeight || 1080;
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;
     }
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
+    const S = H / 1080;
 
-    const S = 1.0;
-    if (state.cleanBg === 'light') {
-      ctx.fillStyle = '#D8DADF';
-      ctx.fillRect(0, 0, W, H);
-    } else if (state.cleanBg === 'wireframe') {
-      drawProceduralWireframeBg(ctx, W, H, S);
+    // 1. Procedural 3D Wireframe Terrain + Hollow Display Title + Starburst + Orbit + Watermarks
+    drawProceduralWireframeBg(ctx, W, H, S, true);
+
+    // 2. 2-Column Dynamic Feed Wall
+    if (state.showBackgroundFeed !== false || mode === 'feed') {
+      drawFeedWall(ctx, state, W, H, S, hitRegions);
     }
 
-    const modalW = 1720;
-    const modalH = 798;
-    drawCleanModal(ctx, state, (W - modalW) / 2, (H - modalH) / 2, modalW, modalH, S, hitRegions);
+    // 3. Top-left Floating Pill Header & Bottom-left 3D Sphere Filter Widget
+    drawHeaderPill(ctx, S);
+    drawFilterWidget(ctx, H, S, state.filterIcon || 'all', state.filterLabel || '全部');
+
+    // 4. Foreground Detail Modal (if full_modal)
+    if (mode === 'full_modal') {
+      const dimOpacity = typeof state.dimOpacity === 'number' ? state.dimOpacity : 0.42;
+      if (dimOpacity > 0) {
+        ctx.fillStyle = `rgba(18, 20, 24, ${dimOpacity})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      const modalW = Math.min(1720 * S, W * 0.86);
+      const modalH = 797 * S;
+      const modalX = (W - modalW) / 2 + (W >= 2200 * S ? 11 * S : 0);
+      const modalY = Math.max(150 * S, (H - modalH) / 2 + 22 * S);
+      drawCleanModal(ctx, state, modalX, modalY, modalW, modalH, S, hitRegions);
+      hitRegions.push({ type: 'modal_inside', rect: { x: modalX, y: modalY, w: modalW, h: modalH } });
+      hitRegions.push({ type: 'modal_close', rect: { x: 0, y: 0, w: W, h: H } });
+    }
+
     return hitRegions;
   }
 
