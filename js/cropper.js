@@ -7,6 +7,19 @@
  *  - High-DPI crisp display & high-resolution cropped DataURL output
  */
 (function (global) {
+  const MAX_ZOOM = 15;
+  const LOG_MAX_ZOOM = Math.log(MAX_ZOOM);
+
+  function sliderToZoom(t) {
+    const v = Math.max(0, Math.min(1, t));
+    return Math.pow(MAX_ZOOM, v);
+  }
+
+  function zoomToSlider(z) {
+    const clamped = Math.max(1, Math.min(MAX_ZOOM, z));
+    return Math.log(clamped) / LOG_MAX_ZOOM;
+  }
+
   const ASPECT_OPTIONS = [
     { key: 'portrait', label: '竖图 3:4', ratio: 0.75 },
     { key: 'square', label: '方图 1:1', ratio: 1 },
@@ -85,35 +98,35 @@
     stageCanvas.addEventListener('pointerup', endDrag);
     stageCanvas.addEventListener('pointercancel', endDrag);
 
-    // Mouse wheel zoom
+    // Mouse wheel zoom (multiplicative so zoom speed feels uniform from 1x up to 15x)
     stageCanvas.addEventListener(
       'wheel',
       (e) => {
         if (!activeSession) return;
         e.preventDefault();
-        const delta = e.deltaY < 0 ? 0.14 : -0.14;
-        setZoom(activeSession.zoom + delta);
+        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+        setZoom(activeSession.zoom * factor);
       },
       { passive: false }
     );
 
     zoomRange.addEventListener('input', () => {
       if (!activeSession) return;
-      setZoom(parseFloat(zoomRange.value));
+      setZoom(sliderToZoom(parseFloat(zoomRange.value)));
     });
 
     btnZoomOut.addEventListener('click', () => {
-      if (activeSession) setZoom(activeSession.zoom - 0.2);
+      if (activeSession) setZoom(activeSession.zoom / 1.25);
     });
     btnZoomIn.addEventListener('click', () => {
-      if (activeSession) setZoom(activeSession.zoom + 0.2);
+      if (activeSession) setZoom(activeSession.zoom * 1.25);
     });
     btnReset.addEventListener('click', () => {
       if (!activeSession) return;
       activeSession.zoom = 1;
       activeSession.offsetX = 0;
       activeSession.offsetY = 0;
-      zoomRange.value = '1';
+      zoomRange.value = '0';
       clampOffsets();
       drawCropper();
     });
@@ -183,7 +196,7 @@
 
   function setZoom(nextZoom) {
     const s = activeSession;
-    const clamped = Math.max(1, Math.min(4, nextZoom));
+    const clamped = Math.max(1, Math.min(MAX_ZOOM, nextZoom));
     const prevScale = s.baseScale * s.zoom;
     const newScale = s.baseScale * clamped;
     // Preserve focal point at center of crop frame
@@ -193,7 +206,7 @@
       s.offsetY *= ratio;
     }
     s.zoom = clamped;
-    zoomRange.value = String(clamped);
+    zoomRange.value = String(zoomToSlider(clamped));
     clampOffsets();
     drawCropper();
   }
@@ -358,7 +371,7 @@
         s.zoom = 1;
         s.offsetX = 0;
         s.offsetY = 0;
-        zoomRange.value = '1';
+        zoomRange.value = '0';
         computeCropBox();
         clampOffsets();
         renderAspectBar();
@@ -399,10 +412,10 @@
           resolve,
         };
         titleEl.textContent = opts.title || '裁剪图片';
-        zoomRange.min = '1';
-        zoomRange.max = '4';
-        zoomRange.step = '0.01';
-        zoomRange.value = '1';
+        zoomRange.min = '0';
+        zoomRange.max = '1';
+        zoomRange.step = '0.002';
+        zoomRange.value = '0';
         computeCropBox();
         clampOffsets();
         renderAspectBar();
