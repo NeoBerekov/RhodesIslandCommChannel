@@ -146,103 +146,615 @@
     ctx.stroke();
   }
 
+  // Cached procedural 3D background offscreen canvas (re-rendered only when W, H, or includeDecor changes)
+  let cachedBgCanvas = null;
+  let cachedBgKey = '';
+
   /**
-   * Procedural 3D wireframe terrain backdrop.
-   * When `includeDecor` is true (full_modal / feed modes), also draws hollow CHANNEL display text,
-   * upper-left starburst divider, decorative orbit rings, and bottom telemetry watermark.
+   * Pure procedural geometric 2D polygon outlines (normalized x in [0..w], y in [0..1], y=0 top)
+   * for the 16 unique glyphs needed for the 3D extruded wireframe backdrop typography.
    */
-  function drawProceduralWireframeBg(ctx, W, H, S, includeDecor = false) {
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, '#BCBEC1');
-    bgGrad.addColorStop(0.5, '#C4C6C9');
-    bgGrad.addColorStop(1, '#B5B7BA');
-    ctx.fillStyle = bgGrad;
+  const GLYPH_3D = (function buildGlyphPolys() {
+    function roundedRing(cx, cy, rx, ry, segs, a0, a1) {
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = a0 + ((a1 - a0) * i) / segs;
+        pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+      }
+      return pts;
+    }
+
+    // O: smooth 16-segment oval ring
+    const oOuter = roundedRing(0.40, 0.50, 0.40, 0.50, 16, 0, Math.PI * 2).slice(0, -1);
+    const oHole = roundedRing(0.40, 0.50, 0.19, 0.30, 12, Math.PI * 2, 0).slice(0, -1);
+
+    // C: open right arc (+v is downward: 0.58 = lower-right -> PI = left -> 2PI-0.58 = upper-right)
+    const cOuter = [
+      ...roundedRing(0.40, 0.50, 0.39, 0.50, 14, 0.58, Math.PI * 2 - 0.58),
+      ...roundedRing(0.40, 0.50, 0.19, 0.30, 10, Math.PI * 2 - 0.62, 0.62),
+    ];
+
+    // D: flat left + smooth right curve
+    const dOuter = [
+      [0, 0],
+      [0.36, 0],
+      ...roundedRing(0.36, 0.50, 0.42, 0.50, 10, -Math.PI / 2, Math.PI / 2),
+      [0, 1],
+    ];
+    const dHole = [
+      [0.21, 0.20],
+      [0.34, 0.20],
+      ...roundedRing(0.34, 0.50, 0.22, 0.30, 8, -Math.PI / 2, Math.PI / 2),
+      [0.21, 0.80],
+    ];
+
+    // R: flat left + rounded upper bowl + diagonal leg
+    const rBowlOut = roundedRing(0.42, 0.30, 0.33, 0.30, 8, -Math.PI / 2, Math.PI / 2);
+    const rOuter = [
+      [0, 0],
+      [0.42, 0],
+      ...rBowlOut.slice(1, -1),
+      [0.54, 0.58],
+      [0.78, 1.0],
+      [0.54, 1.0],
+      [0.35, 0.61],
+      [0.21, 0.61],
+      [0.21, 1.0],
+      [0, 1.0],
+    ];
+    const rHole = [
+      [0.21, 0.18],
+      [0.40, 0.18],
+      ...roundedRing(0.40, 0.31, 0.14, 0.13, 6, -Math.PI / 2, Math.PI / 2),
+      [0.21, 0.44],
+    ];
+
+    // U: vertical stems + rounded bottom (+v is downward: PI = left -> PI/2 = bottom -> 0 = right)
+    const uOuter = [
+      [0, 0],
+      [0.21, 0],
+      [0.21, 0.62],
+      ...roundedRing(0.39, 0.62, 0.18, 0.19, 8, Math.PI, 0),
+      [0.57, 0],
+      [0.78, 0],
+      [0.78, 0.62],
+      ...roundedRing(0.39, 0.62, 0.39, 0.38, 10, 0, Math.PI),
+    ];
+
+    // S: crisp geometric faceted S
+    const sOuter = [
+      [0.70, 0.24], [0.50, 0.24], [0.46, 0.18], [0.28, 0.18], [0.22, 0.25], [0.22, 0.33],
+      [0.29, 0.39], [0.56, 0.45], [0.69, 0.55], [0.73, 0.71], [0.67, 0.88], [0.52, 0.99],
+      [0.22, 0.99], [0.06, 0.90], [0.00, 0.73], [0.20, 0.73], [0.25, 0.81], [0.47, 0.81],
+      [0.53, 0.74], [0.53, 0.66], [0.46, 0.60], [0.19, 0.54], [0.06, 0.44], [0.02, 0.29],
+      [0.08, 0.12], [0.22, 0.01], [0.52, 0.01], [0.66, 0.10],
+    ];
+
+    // *: 6-pointed star asterisk
+    const starPts = [];
+    for (let i = 0; i < 12; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 6;
+      const rad = i % 2 === 0 ? 0.36 : 0.13;
+      starPts.push([0.38 + Math.cos(a) * rad, 0.50 + Math.sin(a) * rad * 1.1]);
+    }
+
+    return {
+      A: {
+        w: 0.80,
+        loops: [
+          [[0.30, 0], [0.50, 0], [0.80, 1], [0.58, 1], [0.51, 0.78], [0.29, 0.78], [0.22, 1], [0, 1]],
+          [[0.40, 0.23], [0.33, 0.60], [0.47, 0.60]],
+        ],
+      },
+      C: { w: 0.78, loops: [cOuter] },
+      D: { w: 0.80, loops: [dOuter, dHole] },
+      E: {
+        w: 0.68,
+        loops: [[[0, 0], [0.68, 0], [0.68, 0.20], [0.21, 0.20], [0.21, 0.40], [0.60, 0.40], [0.60, 0.59], [0.21, 0.59], [0.21, 0.80], [0.68, 0.80], [0.68, 1], [0, 1]]],
+      },
+      H: {
+        w: 0.76,
+        loops: [[[0, 0], [0.21, 0], [0.21, 0.40], [0.55, 0.40], [0.55, 0], [0.76, 0], [0.76, 1], [0.55, 1], [0.55, 0.60], [0.21, 0.60], [0.21, 1], [0, 1]]],
+      },
+      I: { w: 0.26, loops: [[[0, 0], [0.26, 0], [0.26, 1], [0, 1]]] },
+      L: { w: 0.66, loops: [[[0, 0], [0.21, 0], [0.21, 0.80], [0.66, 0.80], [0.66, 1], [0, 1]]] },
+      M: {
+        w: 0.92,
+        loops: [[[0, 0], [0.22, 0], [0.46, 0.52], [0.70, 0], [0.92, 0], [0.92, 1], [0.72, 1], [0.72, 0.36], [0.53, 0.78], [0.39, 0.78], [0.20, 0.36], [0.20, 1], [0, 1]]],
+      },
+      N: {
+        w: 0.78,
+        loops: [[[0, 0], [0.21, 0], [0.57, 0.64], [0.57, 0], [0.78, 0], [0.78, 1], [0.57, 1], [0.21, 0.36], [0.21, 1], [0, 1]]],
+      },
+      O: { w: 0.82, loops: [oOuter, oHole] },
+      R: { w: 0.78, loops: [rOuter, rHole] },
+      S: { w: 0.74, loops: [sOuter] },
+      T: {
+        w: 0.72,
+        loops: [[[0, 0], [0.72, 0], [0.72, 0.20], [0.465, 0.20], [0.465, 1], [0.255, 1], [0.255, 0.20], [0, 0.20]]],
+      },
+      U: { w: 0.78, loops: [uOuter] },
+      '/': { w: 0.54, loops: [[[0.36, 0], [0.54, 0], [0.18, 1], [0, 1]]] },
+      '*': { w: 0.76, loops: [starPts] },
+      ' ': { w: 0.42, loops: [] },
+    };
+  })();
+
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  /**
+   * Procedural 3D wireframe terrain + 3D extruded typography + 3D wireframe chess rook.
+   * Built with 100% pure Canvas 2D software 3D perspective projection matching the official
+   * camera (fov 37°, pos (4, -1.3, 20) -> lookAt (0, 0, 0)) and 4-octave terrain heightfield.
+   */
+  function renderProcedural3DBgToCanvas(targetCanvas, W, H, S, includeDecor) {
+    targetCanvas.width = W;
+    targetCanvas.height = H;
+    const ctx = targetCanvas.getContext('2d');
+
+    // 1. Official neutral silver-grey base (#C5C5C5)
+    ctx.fillStyle = '#C5C5C5';
     ctx.fillRect(0, 0, W, H);
 
+    // 2. Exact 3D Perspective Camera: fov=37°, pos=(4, -1.3, 20), lookAt=(0, 0, 0)
+    const camX = 4.0, camY = -1.3, camZ = 20.0;
+    const camLen = Math.hypot(camX, camY, camZ);
+    const fwdX = -camX / camLen, fwdY = -camY / camLen, fwdZ = -camZ / camLen;
+    // right = normalize(cross(fwd, (0,1,0))) = normalize((-fwdZ, 0, fwdX))
+    const rLen = Math.hypot(-fwdZ, fwdX);
+    const rightX = -fwdZ / rLen, rightY = 0, rightZ = fwdX / rLen;
+    // up = cross(right, fwd)
+    const upX = rightY * fwdZ - rightZ * fwdY;
+    const upY = rightZ * fwdX - rightX * fwdZ;
+    const upZ = rightX * fwdY - rightY * fwdX;
+
+    const focal = 1.0 / Math.tan((37 * Math.PI) / 360);
+    const aspect = W / H;
+    const halfW = W * 0.5;
+    const halfH = H * 0.5;
+    const scaleX = (focal / aspect) * halfW;
+    const scaleY = focal * halfH;
+
+    // Scene root transform (exact normalization parameters of the 3D scene)
+    const rootScale = 0.688625;
+    const rootCosY = Math.cos(-0.05);
+    const rootSinY = Math.sin(-0.05);
+    const rootTx = -0.6620;
+    const rootTy = -2.3063;
+    const rootTz = 2.6006;
+
+    function rootToWorld(lx, ly, lz) {
+      const sx = lx * rootScale;
+      const sy = ly * rootScale;
+      const sz = lz * rootScale;
+      return [
+        sx * rootCosY + sz * rootSinY + rootTx,
+        sy + rootTy,
+        -sx * rootSinY + sz * rootCosY + rootTz,
+      ];
+    }
+
+    function worldToCam(wx, wy, wz) {
+      const dx = wx - camX, dy = wy - camY, dz = wz - camZ;
+      return [
+        dx * rightX + dy * rightY + dz * rightZ,
+        dx * upX + dy * upY + dz * upZ,
+        dx * fwdX + dy * fwdY + dz * fwdZ,
+      ];
+    }
+
+    function camToScreen(cx, cy, cz) {
+      return [halfW + (cx / cz) * scaleX, halfH - (cy / cz) * scaleY, cz];
+    }
+
+    function projectRootPt(lx, ly, lz) {
+      const [wx, wy, wz] = rootToWorld(lx, ly, lz);
+      const [cx, cy, cz] = worldToCam(wx, wy, wz);
+      if (cz <= 0.35) return null;
+      return camToScreen(cx, cy, cz);
+    }
+
+    // Clip a 3D camera-space segment against near plane z = 0.5 and project to 2D
+    function clipAndProjectSeg(a, b) {
+      const zNear = 0.5;
+      let ax = a[0], ay = a[1], az = a[2];
+      let bx = b[0], by = b[1], bz = b[2];
+      if (az < zNear && bz < zNear) return null;
+      if (az < zNear) {
+        const t = (zNear - az) / (bz - az);
+        ax += (bx - ax) * t;
+        ay += (by - ay) * t;
+        az = zNear;
+      } else if (bz < zNear) {
+        const t = (zNear - bz) / (az - bz);
+        bx += (ax - bx) * t;
+        by += (ay - by) * t;
+        bz = zNear;
+      }
+      return [
+        halfW + (ax / az) * scaleX,
+        halfH - (ay / az) * scaleY,
+        halfW + (bx / bz) * scaleX,
+        halfH - (by / bz) * scaleY,
+        (az + bz) * 0.5,
+      ];
+    }
+
+    // 3. Organic 4-Octave Undulating 3D Quad-Wireframe Terrain (official 114x41 grid)
     ctx.save();
-    const horizonY = H * 0.50;
-    const cols = includeDecor ? 40 : 30;
-    const rows = includeDecor ? 24 : 18;
-    const vanishX = W * 0.49;
-    function project(gx, gz) {
-      const depth = Math.pow(gz, 1.82);
-      const spread = 0.28 + depth * 2.15;
-      const sx = vanishX + gx * W * 0.48 * spread;
-      const hill =
-        Math.sin(gx * 3.0 + gz * 4.4) * 0.022 +
-        Math.cos(gx * 5.0 - gz * 3.1) * 0.014 +
-        Math.sin(gx * 1.4 - 0.8) * 0.024 * (1 - gz * 0.5);
-      const sy = horizonY + depth * (H - horizonY) * 1.15 - hill * H * (0.25 + depth * 0.88);
-      return [sx, sy];
+    const gridX = includeDecor ? 114 : 68;
+    const gridZ = includeDecor ? 41 : 28;
+    const cellW = 5.2;
+    const cellD = 2.9;
+    const halfGridZ = (gridZ * cellD) * 0.5;
+    const tCosY = Math.cos(-0.18);
+    const tSinY = Math.sin(-0.18);
+    const tPosY = -1.1032;
+
+    function detJitter(ix, iz, seed) {
+      const n = Math.sin(ix * 127.1 + iz * 311.7 + seed * 74.7) * 43758.5453;
+      return n - Math.floor(n) - 0.5;
     }
-    const grid = [];
-    for (let r = 0; r <= rows; r++) {
-      const gz = 0.03 + (r / rows) * 0.99;
-      const rowPts = [];
-      for (let c = 0; c <= cols; c++) {
-        rowPts.push(project(-1.6 + (c / cols) * 3.2, gz));
+
+    // Precompute camera-space vertices + border alpha for the terrain mesh
+    const tCam = new Array(gridZ + 1);
+    const tAlpha = new Array(gridZ + 1);
+    for (let iz = 0; iz <= gridZ; iz++) {
+      const rowC = new Array(gridX + 1);
+      const rowA = new Float32Array(gridX + 1);
+      const zNormSlope = (iz / gridZ - 0.5) * 2;
+      for (let ix = 0; ix <= gridX; ix++) {
+        const bx = (ix - gridX / 2) * cellW;
+        const bz = (iz - gridZ / 2) * cellD;
+        const isBorder = ix === 0 || ix === gridX || iz === 0 || iz === gridZ;
+        const mx = bx + (isBorder ? 0 : detJitter(ix, iz, 1) * cellW * 0.20);
+        const mz = bz + (isBorder ? 0 : detJitter(ix, iz, 2) * cellD * 0.06);
+        const my =
+          (Math.sin(0.08 * mx + 1.3) * Math.cos(0.06 * mz + 0.7) * 1.0 +
+           Math.sin(0.15 * mx + 4.1) * Math.cos(0.12 * mz + 2.3) * 0.5 +
+           Math.sin(0.30 * mx + 0.5) * Math.cos(0.25 * mz + 5.1) * 0.25 +
+           Math.sin(0.60 * mx + 3.7) * Math.cos(0.50 * mz + 1.9) * 0.1) * 1.9 -
+          2.2 +
+          zNormSlope * -9.6;
+
+        // Terrain local rotation (-0.18 rad Y) & y offset inside root group t
+        const lx = mx * tCosY + mz * tSinY;
+        const ly = my + tPosY;
+        const lz = -mx * tSinY + mz * tCosY;
+        const [wx, wy, wz] = rootToWorld(lx, ly, lz);
+        rowC[ix] = worldToCam(wx, wy, wz);
+
+        const zRatio = Math.abs(mz) / halfGridZ;
+        rowA[ix] = Math.max(0, zRatio < 0.78 ? 1 : 1 - (zRatio - 0.78) / 0.22);
       }
-      grid.push({ gz, pts: rowPts });
+      tCam[iz] = rowC;
+      tAlpha[iz] = rowA;
     }
-    for (let r = 0; r <= rows; r++) {
-      const { gz, pts } = grid[r];
-      ctx.strokeStyle = `rgba(60, 64, 70, ${Math.min(0.40, Math.pow(gz, 1.1) * 0.44).toFixed(3)})`;
-      ctx.lineWidth = (0.8 + gz * 1.05) * S;
+
+    // Group terrain edges into 6 distance buckets for fast, crisp alpha/thickness rendering
+    const BUCKETS = 6;
+    const bucketSegs = Array.from({ length: BUCKETS }, () => []);
+
+    function pushTerrainEdge(aCam, bCam, aA, bA) {
+      const alphaV = (aA + bA) * 0.5;
+      if (alphaV <= 0.01) return;
+      const seg = clipAndProjectSeg(aCam, bCam);
+      if (!seg) return;
+      // Frustum cull loosely
+      if ((seg[0] < -40 && seg[2] < -40) || (seg[0] > W + 40 && seg[2] > W + 40)) return;
+      if ((seg[1] < -40 && seg[3] < -40) || (seg[1] > H + 40 && seg[3] > H + 40)) return;
+      const distT = smoothstep(8, 59, seg[4]);
+      const effA = 0.45 * alphaV * (1 - distT * 0.52);
+      if (effA < 0.012) return;
+      const bi = Math.min(BUCKETS - 1, Math.max(0, Math.floor((effA / 0.45) * BUCKETS)));
+      bucketSegs[bi].push(seg[0], seg[1], seg[2], seg[3]);
+    }
+
+    for (let iz = 0; iz <= gridZ; iz++) {
+      for (let ix = 0; ix <= gridX; ix++) {
+        if (ix < gridX) {
+          pushTerrainEdge(tCam[iz][ix], tCam[iz][ix + 1], tAlpha[iz][ix], tAlpha[iz][ix + 1]);
+        }
+        if (iz < gridZ) {
+          pushTerrainEdge(tCam[iz][ix], tCam[iz + 1][ix], tAlpha[iz][ix], tAlpha[iz + 1][ix]);
+        }
+      }
+    }
+
+    for (let bi = 0; bi < BUCKETS; bi++) {
+      const arr = bucketSegs[bi];
+      if (!arr.length) continue;
+      const frac = (bi + 0.5) / BUCKETS;
+      const a = 0.50 * frac;
+      ctx.strokeStyle = `rgba(88, 90, 94, ${a.toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.55, (0.48 + frac * 1.02) * S);
       ctx.beginPath();
-      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      for (let k = 0; k < arr.length; k += 4) {
+        ctx.moveTo(arr[k], arr[k + 1]);
+        ctx.lineTo(arr[k + 2], arr[k + 3]);
+      }
       ctx.stroke();
     }
-    for (let c = 0; c <= cols; c++) {
-      ctx.beginPath();
-      for (let r = 0; r <= rows; r++) {
-        const [x, y] = grid[r].pts[c];
-        if (r === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      const grad = ctx.createLinearGradient(0, horizonY, 0, H);
-      grad.addColorStop(0, 'rgba(60, 63, 68, 0.04)');
-      grad.addColorStop(0.4, 'rgba(60, 63, 68, 0.22)');
-      grad.addColorStop(1, 'rgba(55, 58, 63, 0.44)');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.1 * S;
-      ctx.stroke();
-    }
-    const mist = ctx.createLinearGradient(0, horizonY - 20 * S, 0, horizonY + 130 * S);
-    mist.addColorStop(0, 'rgba(196, 198, 201, 1)');
-    mist.addColorStop(0.5, 'rgba(196, 198, 201, 0.55)');
-    mist.addColorStop(1, 'rgba(196, 198, 201, 0)');
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, horizonY - 25 * S, W, 160 * S);
     ctx.restore();
+
+    if (includeDecor) {
+      // 4. Hidden-Line 3D Wireframe Pass (Chess Rook + 3D Extruded Typography)
+      // Rendered onto an offscreen transparent canvas using back-to-front Painter's Algorithm
+      // with `destination-out` polygon occlusion + `#5E5E5E` feature edge strokes, then composited
+      // at official opacity 0.46 (replicates Three.js colorWrite:false depthWrite:true occluder).
+      const wfCanvas = document.createElement('canvas');
+      wfCanvas.width = W;
+      wfCanvas.height = H;
+      const wctx = wfCanvas.getContext('2d');
+      const drawItems = []; // { z, occLoops: [[[x,y],...]], edgeSegs: [[x1,y1,x2,y2],...] }
+
+      // Helper: rotate vector around X axis
+      function rotX(x, y, z, cosA, sinA) {
+        return [x, y * cosA - z * sinA, y * sinA + z * cosA];
+      }
+
+      // 4A. Pure Procedural 3D Wireframe Chess Rook (12-sided rotational lathe + 6 crenellations)
+      (function buildProceduralRook() {
+        const rScale = 3.3133;
+        const rCosX = Math.cos(0.1737), rSinX = Math.sin(0.1737);
+        const rTx = 1.3494, rTy = -0.8431, rTz = 0.5329;
+
+        function rookPt(px, py, pz) {
+          const [rx, ry, rz] = rotX(px * rScale, py * rScale, pz * rScale, rCosX, rSinX);
+          return projectRootPt(rx + rTx, ry + rTy, rz + rTz);
+        }
+
+        const profile = [
+          [0.00, 0.454],
+          [0.10, 0.448],
+          [0.18, 0.395],
+          [0.25, 0.405],
+          [0.34, 0.335],
+          [0.42, 0.278],
+          [0.72, 0.236],
+          [1.04, 0.212],
+          [1.13, 0.285],
+          [1.20, 0.275],
+          [1.26, 0.312],
+          [1.41, 0.312],
+        ];
+        const segs = 12;
+        const rings = profile.map(([py, pr]) => {
+          const ring = [];
+          for (let i = 0; i < segs; i++) {
+            const a = (i / segs) * Math.PI * 2 + Math.PI / 12;
+            ring.push(rookPt(Math.cos(a) * pr, py, Math.sin(a) * pr));
+          }
+          return ring;
+        });
+
+        for (let r = 0; r < rings.length - 1; r++) {
+          for (let i = 0; i < segs; i++) {
+            const ni = (i + 1) % segs;
+            const p00 = rings[r][i], p01 = rings[r][ni];
+            const p11 = rings[r + 1][ni], p10 = rings[r + 1][i];
+            if (!p00 || !p01 || !p11 || !p10) continue;
+            const z = (p00[2] + p01[2] + p11[2] + p10[2]) * 0.25;
+            drawItems.push({
+              z,
+              occLoops: [[p00, p01, p11, p10]],
+              edgeSegs: [
+                [p00[0], p00[1], p01[0], p01[1]],
+                [p10[0], p10[1], p11[0], p11[1]],
+                [p00[0], p00[1], p10[0], p10[1]],
+              ],
+            });
+          }
+        }
+
+        // Top inner well floor & 6 crenellated merlon battlements (y = 1.41 .. 1.54)
+        const rOut = 0.312, rIn = 0.205, yBot = 1.41, yTop = 1.54;
+        const innerRing = [];
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2 + Math.PI / 12;
+          innerRing.push(rookPt(Math.cos(a) * rIn, yBot, Math.sin(a) * rIn));
+        }
+        if (innerRing.every(Boolean)) {
+          const cz = innerRing.reduce((acc, p) => acc + p[2], 0) / segs;
+          const es = [];
+          for (let i = 0; i < segs; i++) {
+            const a = innerRing[i], b = innerRing[(i + 1) % segs];
+            es.push([a[0], a[1], b[0], b[1]]);
+          }
+          drawItems.push({ z: cz, occLoops: [innerRing], edgeSegs: es });
+        }
+
+        for (let m = 0; m < 6; m++) {
+          const i0 = m * 2;
+          const i1 = (m * 2 + 1) % segs;
+          const a0 = (i0 / segs) * Math.PI * 2 + Math.PI / 12;
+          const a1 = (i1 / segs) * Math.PI * 2 + Math.PI / 12;
+          const bo0 = rookPt(Math.cos(a0) * rOut, yBot, Math.sin(a0) * rOut);
+          const bo1 = rookPt(Math.cos(a1) * rOut, yBot, Math.sin(a1) * rOut);
+          const to0 = rookPt(Math.cos(a0) * rOut, yTop, Math.sin(a0) * rOut);
+          const to1 = rookPt(Math.cos(a1) * rOut, yTop, Math.sin(a1) * rOut);
+          const bi0 = rookPt(Math.cos(a0) * rIn, yBot, Math.sin(a0) * rIn);
+          const bi1 = rookPt(Math.cos(a1) * rIn, yBot, Math.sin(a1) * rIn);
+          const ti0 = rookPt(Math.cos(a0) * rIn, yTop, Math.sin(a0) * rIn);
+          const ti1 = rookPt(Math.cos(a1) * rIn, yTop, Math.sin(a1) * rIn);
+          const faces = [
+            [bo0, bo1, to1, to0],
+            [bi1, bi0, ti0, ti1],
+            [to0, to1, ti1, ti0],
+            [bo0, to0, ti0, bi0],
+            [bo1, bi1, ti1, to1],
+          ];
+          for (const f of faces) {
+            if (!f.every(Boolean)) continue;
+            const z = (f[0][2] + f[1][2] + f[2][2] + f[3][2]) * 0.25;
+            drawItems.push({
+              z,
+              occLoops: [f],
+              edgeSegs: [
+                [f[0][0], f[0][1], f[1][0], f[1][1]],
+                [f[1][0], f[1][1], f[2][0], f[2][1]],
+                [f[2][0], f[2][1], f[3][0], f[3][1]],
+                [f[3][0], f[3][1], f[0][0], f[0][1]],
+              ],
+            });
+          }
+        }
+      })();
+
+      // 4B. Pure Procedural 3D Extruded Wireframe Typography
+      // Line 1 (above, centered): "///******///"
+      // Line 2 (main horizon):    "RHODES ISLAND COMMUNICATION CHANNEL"
+      (function buildProcedural3DText() {
+        const txtScale = 3.2265;
+        const txtCosX = Math.cos(1.3461), txtSinX = Math.sin(1.3461);
+        const txtTx = 0.1859, txtTy = 9.2863, txtTz = -9.3186;
+        const halfDepth = 0.06;
+
+        function textPt(lx, ly, lz) {
+          const [rx, ry, rz] = rotX(lx * txtScale, ly * txtScale, lz * txtScale, txtCosX, txtSinX);
+          return projectRootPt(rx + txtTx, ry + txtTy, rz + txtTz);
+        }
+
+        function emitExtrudedLine(str, zTop, lineH, targetSpanX, centerX, letterGap) {
+          const chars = Array.from(str);
+          let rawUnits = 0;
+          for (let i = 0; i < chars.length; i++) {
+            const g = GLYPH_3D[chars[i]] || GLYPH_3D[' '];
+            rawUnits += g.w + (i < chars.length - 1 ? letterGap : 0);
+          }
+          const xScale = targetSpanX / rawUnits;
+          let curX = centerX - targetSpanX * 0.5;
+
+          for (const ch of chars) {
+            const g = GLYPH_3D[ch] || GLYPH_3D[' '];
+            if (g.loops.length) {
+              const frontLoops = [];
+              const backLoops = [];
+              const frontEdges = [];
+              const backEdges = [];
+              let fzSum = 0, fzCnt = 0, bzSum = 0, bzCnt = 0;
+
+              for (const loop of g.loops) {
+                const fl = [];
+                const bl = [];
+                for (const [u, v] of loop) {
+                  const px = curX + u * xScale;
+                  const pz = zTop + v * lineH;
+                  const pf = textPt(px, halfDepth, pz);
+                  const pb = textPt(px, -halfDepth, pz);
+                  if (!pf || !pb) continue;
+                  fl.push(pf);
+                  bl.push(pb);
+                  fzSum += pf[2]; fzCnt++;
+                  bzSum += pb[2]; bzCnt++;
+                }
+                if (fl.length < 3) continue;
+                frontLoops.push(fl);
+                backLoops.push(bl);
+
+                for (let k = 0; k < fl.length; k++) {
+                  const nk = (k + 1) % fl.length;
+                  const f0 = fl[k], f1 = fl[nk];
+                  const b0 = bl[k], b1 = bl[nk];
+                  frontEdges.push([f0[0], f0[1], f1[0], f1[1]]);
+                  backEdges.push([b0[0], b0[1], b1[0], b1[1]]);
+                  // Extrusion side quad connecting front edge to back edge
+                  const sz = (f0[2] + f1[2] + b1[2] + b0[2]) * 0.25;
+                  drawItems.push({
+                    z: sz,
+                    occLoops: [[f0, f1, b1, b0]],
+                    edgeSegs: [
+                      [f0[0], f0[1], b0[0], b0[1]],
+                      [f0[0], f0[1], f1[0], f1[1]],
+                      [b0[0], b0[1], b1[0], b1[1]],
+                    ],
+                  });
+                }
+              }
+
+              if (backLoops.length && bzCnt > 0) {
+                drawItems.push({ z: bzSum / bzCnt + 0.02, occLoops: backLoops, edgeSegs: backEdges });
+              }
+              if (frontLoops.length && fzCnt > 0) {
+                drawItems.push({ z: fzSum / fzCnt - 0.02, occLoops: frontLoops, edgeSegs: frontEdges });
+              }
+            }
+            curX += (g.w + letterGap) * xScale;
+          }
+        }
+
+        // Exact layout measured from official 3D scene bounds
+        emitExtrudedLine('///******///', -0.53, 0.445, 4.58, 0.12, 0.12);
+        emitExtrudedLine('RHODES ISLAND COMMUNICATION CHANNEL', 0.12, 0.68, 14.38, 0.02, 0.15);
+      })();
+
+      // Back-to-front Painter's Algorithm with hidden-line `destination-out` occlusion
+      drawItems.sort((a, b) => b.z - a.z);
+      wctx.lineCap = 'round';
+      wctx.lineJoin = 'round';
+      wctx.lineWidth = Math.max(1.0, 1.3 * S);
+      wctx.strokeStyle = '#5E5E5E';
+
+      for (const item of drawItems) {
+        // Occlude any previously-drawn back edges behind this face
+        wctx.globalCompositeOperation = 'destination-out';
+        wctx.fillStyle = '#000000';
+        wctx.beginPath();
+        for (const loop of item.occLoops) {
+          for (let i = 0; i < loop.length; i++) {
+            if (i === 0) wctx.moveTo(loop[i][0], loop[i][1]);
+            else wctx.lineTo(loop[i][0], loop[i][1]);
+          }
+          wctx.closePath();
+        }
+        wctx.fill('evenodd');
+
+        // Stroke this face's visible wireframe edges
+        wctx.globalCompositeOperation = 'source-over';
+        wctx.beginPath();
+        for (const seg of item.edgeSegs) {
+          wctx.moveTo(seg[0], seg[1]);
+          wctx.lineTo(seg[2], seg[3]);
+        }
+        wctx.stroke();
+      }
+
+      // Composite hidden-line 3D wireframe layer at official opacity 0.46
+      ctx.save();
+      ctx.globalAlpha = 0.46;
+      ctx.drawImage(wfCanvas, 0, 0);
+      ctx.restore();
+    }
+
+    // 5. Official subtle top-down dark sky veil shader (`smoothstep(0, 1, vUv.y) * 0.21`)
+    const skyVeil = ctx.createLinearGradient(0, 0, 0, H);
+    skyVeil.addColorStop(0, 'rgba(0, 0, 0, 0.21)');
+    skyVeil.addColorStop(0.5, 'rgba(0, 0, 0, 0.105)');
+    skyVeil.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = skyVeil;
+    ctx.fillRect(0, 0, W, H);
 
     if (!includeDecor) return;
 
-    // Giant hollow outlined display text across background
+    // 6. Decorative orbiting circles + ">:D" motif on lower right (pure vector)
     ctx.save();
-    ctx.font = `900 ${Math.round(118 * S)}px ${FONT_HERO}, "Arial Black", ${FONT_SANS}`;
-    ctx.strokeStyle = 'rgba(78, 82, 88, 0.42)';
-    ctx.lineWidth = 2.2 * S;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    ctx.strokeText('RHODES ISLAND COMMUNICATION CHANNEL', W * 0.52, H * 0.31);
-    ctx.restore();
-
-    // Decorative orbiting circles + ">:D" motif on lower right (pure vector)
-    ctx.save();
-    const ox = W * 0.80;
-    const oy = H * 0.78;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = 3.2 * S;
+    const ox = W * 0.5 + 310 * S;
+    const oy = H * 0.69;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = 3.0 * S;
     ctx.beginPath();
-    ctx.arc(ox - 110 * S, oy - 85 * S, 78 * S, 0, Math.PI * 2);
+    ctx.arc(ox + 165 * S, oy - 30 * S, 82 * S, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(62, 66, 72, 0.45)';
-    ctx.lineWidth = 1.6 * S;
+    ctx.strokeStyle = 'rgba(68, 72, 78, 0.42)';
+    ctx.lineWidth = 1.5 * S;
     ctx.beginPath();
-    ctx.arc(ox - 110 * S, oy - 85 * S, 81 * S, 0, Math.PI * 2);
+    ctx.arc(ox + 165 * S, oy - 30 * S, 85 * S, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(ox + 20 * S, oy + 72 * S, 195 * S, 0, Math.PI * 2);
+    ctx.arc(ox + 295 * S, oy + 125 * S, 200 * S, 0, Math.PI * 2);
     ctx.stroke();
     ctx.font = `700 ${Math.round(36 * S)}px ${FONT_MONO}`;
     ctx.lineWidth = 2.5 * S;
@@ -250,11 +762,11 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.strokeText('>:D', ox + 40 * S, oy - 74 * S);
-    ctx.fillText('>:D', ox + 40 * S, oy - 74 * S);
+    ctx.strokeText('>:D', ox + 315 * S, oy - 18 * S);
+    ctx.fillText('>:D', ox + 315 * S, oy - 18 * S);
     ctx.restore();
 
-    // Upper-left procedural bifurcated star divider
+    // 7. Upper-left procedural bifurcated star divider
     ctx.save();
     const starLineY = 194 * S;
     const xStart = 0;
@@ -271,7 +783,7 @@
       ctx.lineTo(x2, y2);
       ctx.stroke();
       ctx.lineWidth = 2.4 * S;
-      ctx.strokeStyle = '#C8CACD';
+      ctx.strokeStyle = '#B8BABD';
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
@@ -284,20 +796,20 @@
     const starR = 12.5 * S;
     for (let i = 0; i < 4; i++) {
       const sx = (58 + i * 48) * S;
-      drawOutlinedStar(ctx, sx, starLineY - 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
-      drawOutlinedStar(ctx, sx, starLineY + 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
+      drawOutlinedStar(ctx, sx, starLineY - 22 * S, starR, '#C8CACD', '#3E4146', 1.6 * S);
+      drawOutlinedStar(ctx, sx, starLineY + 22 * S, starR, '#C8CACD', '#3E4146', 1.6 * S);
     }
     for (let i = 1; i <= 4; i++) {
       const t = i / 4.4;
       const ux = xFork + (xEnd - xFork) * t;
       const uy = starLineY + (yUp - starLineY) * t;
       const dy = starLineY + (yDn - starLineY) * t;
-      drawOutlinedStar(ctx, ux - 8 * S, uy - 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
-      drawOutlinedStar(ctx, ux - 8 * S, dy + 22 * S, starR, '#D4D6D9', '#3E4146', 1.6 * S);
+      drawOutlinedStar(ctx, ux - 8 * S, uy - 22 * S, starR, '#C8CACD', '#3E4146', 1.6 * S);
+      drawOutlinedStar(ctx, ux - 8 * S, dy + 22 * S, starR, '#C8CACD', '#3E4146', 1.6 * S);
     }
     ctx.restore();
 
-    // Bottom-left subtle monospace telemetry watermark
+    // 8. Bottom-left subtle monospace telemetry watermark
     ctx.save();
     ctx.font = `400 ${Math.round(18.5 * S)}px ${FONT_MONO}`;
     ctx.fillStyle = 'rgba(245, 247, 250, 0.38)';
@@ -313,6 +825,16 @@
     );
     ctx.fillText('ACCESS NOW', 48 * S, footY + lineGap * 2);
     ctx.restore();
+  }
+
+  function drawProceduralWireframeBg(ctx, W, H, S, includeDecor = false) {
+    const key = `${W}x${H}_${S.toFixed(3)}_${includeDecor ? 1 : 0}`;
+    if (!cachedBgCanvas || cachedBgKey !== key) {
+      if (!cachedBgCanvas) cachedBgCanvas = document.createElement('canvas');
+      renderProcedural3DBgToCanvas(cachedBgCanvas, W, H, S, includeDecor);
+      cachedBgKey = key;
+    }
+    ctx.drawImage(cachedBgCanvas, 0, 0);
   }
 
   /**
