@@ -31,6 +31,7 @@
         title: 'Rhodes Island',
         textCoverColor: '#23c7c9',
         textCoverCustom: '',
+        textCoverGradOpacity: 0.75,
         text: '动态频道维护完成啦[开心]！大家可以在这里分享日常趣事，也可以用 [c=#5e5e5e]@好友代号[/c] 互相提醒哦[星星]',
         liked: true,
         customLikes: [{ id: 'flk_1', name: '后勤部代表', avatar: '', isCyan: false }],
@@ -122,6 +123,7 @@
       title: 'Rhodes Island',
       textCoverColor: '#23c7c9',
       textCoverCustom: '',
+      textCoverGradOpacity: 0.75,
       musicTitle: '星海回响',
       musicArtist: 'MSR',
       musicAccentColor: '#47d5d9',
@@ -161,6 +163,8 @@
   const toggleTextCover = document.getElementById('toggleTextCover');
   const inputTextTitle = document.getElementById('inputTextTitle');
   const inputTextCoverColor = document.getElementById('inputTextCoverColor');
+  const rangeTextCoverGrad = document.getElementById('rangeTextCoverGrad');
+  const valTextCoverGrad = document.getElementById('valTextCoverGrad');
   const inputMusicTitle = document.getElementById('inputMusicTitle');
   const inputMusicArtist = document.getElementById('inputMusicArtist');
   const inputMusicAccent = document.getElementById('inputMusicAccent');
@@ -315,8 +319,11 @@
     valPhotoPanY.textContent = (state.post.photoPanY ?? 0).toFixed(2);
 
     toggleTextCover.checked = state.post.showTextCover !== false;
-    inputTextTitle.value = state.post.title || '';
+    inputTextTitle.value = state.post.title ?? '';
     inputTextCoverColor.value = state.post.textCoverColor || '#23c7c9';
+    const gradOp = typeof state.post.textCoverGradOpacity === 'number' ? state.post.textCoverGradOpacity : 0.75;
+    rangeTextCoverGrad.value = gradOp;
+    valTextCoverGrad.textContent = `${Math.round(gradOp * 100)}%`;
 
     inputMusicTitle.value = state.post.musicTitle || '';
     inputMusicArtist.value = state.post.musicArtist || '';
@@ -499,9 +506,10 @@
     card.photoPanX = p.photoPanX ?? 0;
     card.photoPanY = p.photoPanY ?? 0;
     card.showTextCover = p.showTextCover !== false;
-    card.title = p.title || 'Rhodes Island';
+    card.title = p.title ?? '';
     card.textCoverColor = p.textCoverColor || '#23c7c9';
     card.textCoverCustom = p.textCoverCustom || '';
+    card.textCoverGradOpacity = typeof p.textCoverGradOpacity === 'number' ? p.textCoverGradOpacity : 0.75;
     card.musicTitle = p.musicTitle || '星海回响';
     card.musicArtist = p.musicArtist || 'MSR';
     card.musicAccentColor = p.musicAccentColor || '#47d5d9';
@@ -535,9 +543,10 @@
         photoPanX: card.photoPanX ?? 0,
         photoPanY: card.photoPanY ?? 0,
         showTextCover: card.showTextCover !== false,
-        title: card.title || 'Rhodes Island',
+        title: card.title ?? 'Rhodes Island',
         textCoverColor: card.textCoverColor || '#23c7c9',
         textCoverCustom: card.textCoverCustom || '',
+        textCoverGradOpacity: typeof card.textCoverGradOpacity === 'number' ? card.textCoverGradOpacity : 0.75,
         musicTitle: card.musicTitle || '星海回响',
         musicArtist: card.musicArtist || 'MSR',
         musicAccentColor: card.musicAccentColor || '#47d5d9',
@@ -950,8 +959,8 @@
       } else if (ptype === 'text') {
         const titleIn = document.createElement('input');
         titleIn.type = 'text';
-        titleIn.value = card.title || 'Rhodes Island';
-        titleIn.placeholder = '封面坐标标题';
+        titleIn.value = card.title ?? 'Rhodes Island';
+        titleIn.placeholder = '封面标题（留空则隐藏）';
         titleIn.style.flex = '1';
         titleIn.addEventListener('input', () => {
           card.title = titleIn.value;
@@ -984,6 +993,20 @@
           );
         });
         mediaRow.appendChild(upCover);
+
+        if (card.textCoverCustom) {
+          const clrCover = document.createElement('button');
+          clrCover.type = 'button';
+          clrCover.className = 'btn btn-sm';
+          clrCover.textContent = '清';
+          clrCover.title = '恢复默认渐变底图';
+          clrCover.addEventListener('click', () => {
+            card.textCoverCustom = '';
+            renderFeedCardEditorList();
+            scheduleRender();
+          });
+          mediaRow.appendChild(clrCover);
+        }
       } else if (ptype === 'music') {
         const mTitle = document.createElement('input');
         mTitle.type = 'text';
@@ -1025,6 +1048,31 @@
       }
 
       box.appendChild(mediaRow);
+
+      if (ptype === 'text' && card.textCoverCustom) {
+        const gradRow = document.createElement('div');
+        gradRow.className = 'field-row';
+        gradRow.style.alignItems = 'center';
+        const gLab = document.createElement('span');
+        const gVal = typeof card.textCoverGradOpacity === 'number' ? card.textCoverGradOpacity : 0.75;
+        gLab.style.cssText = 'font-size:11px;color:#6c737d;white-space:nowrap;';
+        gLab.textContent = `渐变 ${Math.round(gVal * 100)}%`;
+        const gRange = document.createElement('input');
+        gRange.type = 'range';
+        gRange.min = '0';
+        gRange.max = '1';
+        gRange.step = '0.01';
+        gRange.value = String(gVal);
+        gRange.style.flex = '1';
+        gRange.addEventListener('input', () => {
+          card.textCoverGradOpacity = parseFloat(gRange.value);
+          gLab.textContent = `渐变 ${Math.round(card.textCoverGradOpacity * 100)}%`;
+          scheduleRender();
+        });
+        gradRow.appendChild(gLab);
+        gradRow.appendChild(gRange);
+        box.appendChild(gradRow);
+      }
 
       const textIn = document.createElement('input');
       textIn.type = 'text';
@@ -1309,10 +1357,16 @@
       state.post.textCoverColor = inputTextCoverColor.value;
       scheduleRender();
     });
+    rangeTextCoverGrad.addEventListener('input', () => {
+      state.post.textCoverGradOpacity = parseFloat(rangeTextCoverGrad.value);
+      valTextCoverGrad.textContent = `${Math.round(state.post.textCoverGradOpacity * 100)}%`;
+      scheduleRender();
+    });
     document.getElementById('btnUploadTextCover').addEventListener('click', () => fileTextCoverInput.click());
     document.getElementById('btnResetTextCover').addEventListener('click', () => {
       state.post.textCoverCustom = '';
       state.post.textCoverColor = '#23c7c9';
+      state.post.textCoverGradOpacity = 0.75;
       syncFormFromState();
       showToast('已恢复默认渐变封面');
     });

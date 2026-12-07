@@ -173,12 +173,16 @@
               <div class="field-row">
                 <div class="field-col">
                   <label class="field-label">封面坐标标题</label>
-                  <input type="text" id="inputTextTitle" value="Rhodes Island" placeholder="例如：Rhodes Island" />
+                  <input type="text" id="inputTextTitle" value="Rhodes Island" placeholder="留空则不显示标题" />
                 </div>
                 <div class="field-col" style="max-width: 96px;">
                   <label class="field-label">封面色调</label>
                   <input type="color" id="inputTextCoverColor" value="#23c7c9" style="height: 36px; padding: 2px; cursor: pointer;" />
                 </div>
+              </div>
+              <div class="field-col">
+                <label class="field-label">自定义底图渐变覆盖强度 <span class="val" id="valTextCoverGrad">75%</span></label>
+                <input type="range" id="rangeTextCoverGrad" min="0" max="1" step="0.01" value="0.75" />
               </div>
               <div class="field-row">
                 <button class="btn btn-sm" id="btnUploadTextCover" style="flex: 1">上传自定义封面底图</button>

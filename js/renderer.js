@@ -1225,15 +1225,22 @@
 
     const tint = post.textCoverColor || '#23c7c9';
     const customImg = post.textCoverCustom ? getCachedImage(post.textCoverCustom) : null;
+    const gradStrength =
+      typeof post.textCoverGradOpacity === 'number' ? Math.max(0, Math.min(1, post.textCoverGradOpacity)) : 0.75;
 
     if (customImg) {
       drawClippedPhoto(ctx, customImg, x, y, w, h, 0, { fit: 'cover', zoom: 1 });
-      const g = ctx.createLinearGradient(x, y, x, y + h);
-      g.addColorStop(0, tint + 'F0');
-      g.addColorStop(0.55, tint + '99');
-      g.addColorStop(1, '#12283088');
-      ctx.fillStyle = g;
-      ctx.fillRect(x, y, w, h);
+      if (gradStrength > 0.005) {
+        ctx.save();
+        ctx.globalAlpha = gradStrength;
+        const g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, tint + 'F0');
+        g.addColorStop(0.55, tint + '99');
+        g.addColorStop(1, '#12283088');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+      }
     } else {
       // Sleek procedural architectural teal/slate gradient + subtle geometric blueprint grid
       const g = ctx.createLinearGradient(x, y, x, y + h);
@@ -1263,11 +1270,14 @@
       }
     }
 
-    // Subtle procedural ribbon watermark at bottom-right
-    drawRibbonIcon(ctx, x + w - 76 * S, y + h - 78 * S, 110 * S, 'rgba(255, 255, 255, 0.16)');
+    // Subtle procedural ribbon watermark at bottom-right (scales with gradient strength on custom photos)
+    const wmAlpha = customImg ? 0.16 * gradStrength : 0.16;
+    if (wmAlpha > 0.004) {
+      drawRibbonIcon(ctx, x + w - 76 * S, y + h - 78 * S, 110 * S, `rgba(255, 255, 255, ${wmAlpha.toFixed(3)})`);
+    }
 
     // Coordinate Title (e.g. "Rhodes Island") in open-source TeXGyreHeros-Regular
-    const title = (post.title || 'Rhodes Island').trim();
+    const title = (post.title !== undefined ? post.title : 'Rhodes Island').trim();
     if (title) {
       const fSize = Math.round(Math.min(w * 0.102, 56 * S));
       const titleY = y + 32 * S + topOffset;
