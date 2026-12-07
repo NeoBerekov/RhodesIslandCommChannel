@@ -151,11 +151,11 @@
   let cachedBgKey = '';
 
   /**
-   * Pure procedural geometric 2D polygon outlines (normalized x in [0..w], y in [0..1], y=0 top)
-   * for the 16 unique glyphs needed for the 3D extruded wireframe backdrop typography.
+   * Pure procedural sleek geometric 2D polygon outlines (normalized x in [0..w], y in [0..1], y=0 top)
+   * with slender ~0.135 stroke weight and crisp low-poly curve faceting matching the official 3D typography.
    */
   const GLYPH_3D = (function buildGlyphPolys() {
-    function roundedRing(cx, cy, rx, ry, segs, a0, a1) {
+    function arcPts(cx, cy, rx, ry, segs, a0, a1) {
       const pts = [];
       for (let i = 0; i <= segs; i++) {
         const a = a0 + ((a1 - a0) * i) / segs;
@@ -164,118 +164,118 @@
       return pts;
     }
 
-    // O: smooth 16-segment oval ring
-    const oOuter = roundedRing(0.40, 0.50, 0.40, 0.50, 16, 0, Math.PI * 2).slice(0, -1);
-    const oHole = roundedRing(0.40, 0.50, 0.19, 0.30, 12, Math.PI * 2, 0).slice(0, -1);
+    // O: crisp 10-sided low-poly faceted oval ring (matches sculptural wireframe facets)
+    const oOuter = arcPts(0.36, 0.50, 0.36, 0.50, 10, -Math.PI / 2, Math.PI * 1.5).slice(0, -1);
+    const oHole = arcPts(0.36, 0.50, 0.225, 0.365, 10, Math.PI * 1.5, -Math.PI / 2).slice(0, -1);
 
-    // C: open right arc (+v is downward: 0.58 = lower-right -> PI = left -> 2PI-0.58 = upper-right)
+    // C: crisp low-poly open right arc (+v downward: 0.56 = lower-right -> PI = left -> 2PI-0.56 = upper-right)
     const cOuter = [
-      ...roundedRing(0.40, 0.50, 0.39, 0.50, 14, 0.58, Math.PI * 2 - 0.58),
-      ...roundedRing(0.40, 0.50, 0.19, 0.30, 10, Math.PI * 2 - 0.62, 0.62),
+      ...arcPts(0.35, 0.50, 0.35, 0.50, 8, 0.56, Math.PI * 2 - 0.56),
+      ...arcPts(0.35, 0.50, 0.215, 0.365, 8, Math.PI * 2 - 0.62, 0.62),
     ];
 
-    // D: flat left + smooth right curve
+    // D: slender flat left stem + 5-facet low-poly right curve
     const dOuter = [
       [0, 0],
-      [0.36, 0],
-      ...roundedRing(0.36, 0.50, 0.42, 0.50, 10, -Math.PI / 2, Math.PI / 2),
+      [0.31, 0],
+      ...arcPts(0.31, 0.50, 0.37, 0.50, 5, -Math.PI / 2, Math.PI / 2),
       [0, 1],
     ];
     const dHole = [
-      [0.21, 0.20],
-      [0.34, 0.20],
-      ...roundedRing(0.34, 0.50, 0.22, 0.30, 8, -Math.PI / 2, Math.PI / 2),
-      [0.21, 0.80],
+      [0.135, 0.13],
+      [0.30, 0.13],
+      ...arcPts(0.30, 0.50, 0.24, 0.37, 5, -Math.PI / 2, Math.PI / 2),
+      [0.135, 0.87],
     ];
 
-    // R: flat left + rounded upper bowl + diagonal leg
-    const rBowlOut = roundedRing(0.42, 0.30, 0.33, 0.30, 8, -Math.PI / 2, Math.PI / 2);
+    // R: slender stem + 5-facet upper bowl + sharp diagonal leg
+    const rBowlOut = arcPts(0.34, 0.28, 0.31, 0.28, 5, -Math.PI / 2, Math.PI / 2);
     const rOuter = [
       [0, 0],
-      [0.42, 0],
+      [0.34, 0],
       ...rBowlOut.slice(1, -1),
-      [0.54, 0.58],
-      [0.78, 1.0],
-      [0.54, 1.0],
-      [0.35, 0.61],
-      [0.21, 0.61],
-      [0.21, 1.0],
+      [0.44, 0.55],
+      [0.67, 1.0],
+      [0.51, 1.0],
+      [0.30, 0.56],
+      [0.135, 0.56],
+      [0.135, 1.0],
       [0, 1.0],
     ];
     const rHole = [
-      [0.21, 0.18],
-      [0.40, 0.18],
-      ...roundedRing(0.40, 0.31, 0.14, 0.13, 6, -Math.PI / 2, Math.PI / 2),
-      [0.21, 0.44],
+      [0.135, 0.125],
+      [0.33, 0.125],
+      ...arcPts(0.33, 0.28, 0.185, 0.155, 5, -Math.PI / 2, Math.PI / 2),
+      [0.135, 0.435],
     ];
 
-    // U: vertical stems + rounded bottom (+v is downward: PI = left -> PI/2 = bottom -> 0 = right)
+    // U: slender vertical stems + 5-facet low-poly bottom curve
     const uOuter = [
       [0, 0],
-      [0.21, 0],
-      [0.21, 0.62],
-      ...roundedRing(0.39, 0.62, 0.18, 0.19, 8, Math.PI, 0),
-      [0.57, 0],
-      [0.78, 0],
-      [0.78, 0.62],
-      ...roundedRing(0.39, 0.62, 0.39, 0.38, 10, 0, Math.PI),
+      [0.135, 0],
+      [0.135, 0.66],
+      ...arcPts(0.34, 0.66, 0.205, 0.21, 5, Math.PI, 0),
+      [0.545, 0],
+      [0.68, 0],
+      [0.68, 0.66],
+      ...arcPts(0.34, 0.66, 0.34, 0.34, 5, 0, Math.PI),
     ];
 
-    // S: crisp geometric faceted S
+    // S: slender crisp low-poly geometric S
     const sOuter = [
-      [0.70, 0.24], [0.50, 0.24], [0.46, 0.18], [0.28, 0.18], [0.22, 0.25], [0.22, 0.33],
-      [0.29, 0.39], [0.56, 0.45], [0.69, 0.55], [0.73, 0.71], [0.67, 0.88], [0.52, 0.99],
-      [0.22, 0.99], [0.06, 0.90], [0.00, 0.73], [0.20, 0.73], [0.25, 0.81], [0.47, 0.81],
-      [0.53, 0.74], [0.53, 0.66], [0.46, 0.60], [0.19, 0.54], [0.06, 0.44], [0.02, 0.29],
-      [0.08, 0.12], [0.22, 0.01], [0.52, 0.01], [0.66, 0.10],
+      [0.62, 0.22], [0.49, 0.22], [0.44, 0.13], [0.22, 0.13], [0.15, 0.21], [0.15, 0.33],
+      [0.22, 0.40], [0.49, 0.46], [0.61, 0.56], [0.65, 0.72], [0.59, 0.89], [0.46, 0.99],
+      [0.18, 0.99], [0.05, 0.90], [0.00, 0.75], [0.135, 0.75], [0.19, 0.86], [0.44, 0.86],
+      [0.51, 0.78], [0.51, 0.66], [0.44, 0.58], [0.16, 0.52], [0.05, 0.42], [0.01, 0.27],
+      [0.07, 0.10], [0.20, 0.01], [0.47, 0.01], [0.59, 0.10],
     ];
 
-    // *: 6-pointed star asterisk
+    // *: sleek 6-pointed star asterisk
     const starPts = [];
     for (let i = 0; i < 12; i++) {
       const a = -Math.PI / 2 + (i * Math.PI) / 6;
-      const rad = i % 2 === 0 ? 0.36 : 0.13;
-      starPts.push([0.38 + Math.cos(a) * rad, 0.50 + Math.sin(a) * rad * 1.1]);
+      const rad = i % 2 === 0 ? 0.34 : 0.11;
+      starPts.push([0.36 + Math.cos(a) * rad, 0.50 + Math.sin(a) * rad * 1.08]);
     }
 
     return {
       A: {
-        w: 0.80,
+        w: 0.70,
         loops: [
-          [[0.30, 0], [0.50, 0], [0.80, 1], [0.58, 1], [0.51, 0.78], [0.29, 0.78], [0.22, 1], [0, 1]],
-          [[0.40, 0.23], [0.33, 0.60], [0.47, 0.60]],
+          [[0.28, 0], [0.42, 0], [0.70, 1], [0.555, 1], [0.48, 0.73], [0.22, 0.73], [0.145, 1], [0, 1]],
+          [[0.35, 0.17], [0.255, 0.60], [0.445, 0.60]],
         ],
       },
-      C: { w: 0.78, loops: [cOuter] },
-      D: { w: 0.80, loops: [dOuter, dHole] },
+      C: { w: 0.68, loops: [cOuter] },
+      D: { w: 0.68, loops: [dOuter, dHole] },
       E: {
-        w: 0.68,
-        loops: [[[0, 0], [0.68, 0], [0.68, 0.20], [0.21, 0.20], [0.21, 0.40], [0.60, 0.40], [0.60, 0.59], [0.21, 0.59], [0.21, 0.80], [0.68, 0.80], [0.68, 1], [0, 1]]],
+        w: 0.60,
+        loops: [[[0, 0], [0.60, 0], [0.60, 0.13], [0.135, 0.13], [0.135, 0.42], [0.53, 0.42], [0.53, 0.55], [0.135, 0.55], [0.135, 0.87], [0.60, 0.87], [0.60, 1], [0, 1]]],
       },
       H: {
-        w: 0.76,
-        loops: [[[0, 0], [0.21, 0], [0.21, 0.40], [0.55, 0.40], [0.55, 0], [0.76, 0], [0.76, 1], [0.55, 1], [0.55, 0.60], [0.21, 0.60], [0.21, 1], [0, 1]]],
+        w: 0.66,
+        loops: [[[0, 0], [0.135, 0], [0.135, 0.43], [0.525, 0.43], [0.525, 0], [0.66, 0], [0.66, 1], [0.525, 1], [0.525, 0.56], [0.135, 0.56], [0.135, 1], [0, 1]]],
       },
-      I: { w: 0.26, loops: [[[0, 0], [0.26, 0], [0.26, 1], [0, 1]]] },
-      L: { w: 0.66, loops: [[[0, 0], [0.21, 0], [0.21, 0.80], [0.66, 0.80], [0.66, 1], [0, 1]]] },
+      I: { w: 0.16, loops: [[[0, 0], [0.16, 0], [0.16, 1], [0, 1]]] },
+      L: { w: 0.56, loops: [[[0, 0], [0.135, 0], [0.135, 0.87], [0.56, 0.87], [0.56, 1], [0, 1]]] },
       M: {
-        w: 0.92,
-        loops: [[[0, 0], [0.22, 0], [0.46, 0.52], [0.70, 0], [0.92, 0], [0.92, 1], [0.72, 1], [0.72, 0.36], [0.53, 0.78], [0.39, 0.78], [0.20, 0.36], [0.20, 1], [0, 1]]],
+        w: 0.82,
+        loops: [[[0, 0], [0.16, 0], [0.41, 0.58], [0.66, 0], [0.82, 0], [0.82, 1], [0.685, 1], [0.685, 0.25], [0.46, 0.77], [0.36, 0.77], [0.135, 0.25], [0.135, 1], [0, 1]]],
       },
       N: {
-        w: 0.78,
-        loops: [[[0, 0], [0.21, 0], [0.57, 0.64], [0.57, 0], [0.78, 0], [0.78, 1], [0.57, 1], [0.21, 0.36], [0.21, 1], [0, 1]]],
+        w: 0.68,
+        loops: [[[0, 0], [0.145, 0], [0.545, 0.74], [0.545, 0], [0.68, 0], [0.68, 1], [0.535, 1], [0.135, 0.26], [0.135, 1], [0, 1]]],
       },
-      O: { w: 0.82, loops: [oOuter, oHole] },
-      R: { w: 0.78, loops: [rOuter, rHole] },
-      S: { w: 0.74, loops: [sOuter] },
+      O: { w: 0.72, loops: [oOuter, oHole] },
+      R: { w: 0.67, loops: [rOuter, rHole] },
+      S: { w: 0.65, loops: [sOuter] },
       T: {
-        w: 0.72,
-        loops: [[[0, 0], [0.72, 0], [0.72, 0.20], [0.465, 0.20], [0.465, 1], [0.255, 1], [0.255, 0.20], [0, 0.20]]],
+        w: 0.64,
+        loops: [[[0, 0], [0.64, 0], [0.64, 0.13], [0.388, 0.13], [0.388, 1], [0.252, 1], [0.252, 0.13], [0, 0.13]]],
       },
-      U: { w: 0.78, loops: [uOuter] },
-      '/': { w: 0.54, loops: [[[0.36, 0], [0.54, 0], [0.18, 1], [0, 1]]] },
-      '*': { w: 0.76, loops: [starPts] },
+      U: { w: 0.68, loops: [uOuter] },
+      '/': { w: 0.44, loops: [[[0.31, 0], [0.44, 0], [0.13, 1], [0, 1]]] },
+      '*': { w: 0.72, loops: [starPts] },
       ' ': { w: 0.42, loops: [] },
     };
   })();
@@ -611,7 +611,7 @@
         const txtScale = 3.2265;
         const txtCosX = Math.cos(1.3461), txtSinX = Math.sin(1.3461);
         const txtTx = 0.1859, txtTy = 9.2863, txtTz = -9.3186;
-        const halfDepth = 0.06;
+        const halfDepth = 0.092;
 
         function textPt(lx, ly, lz) {
           const [rx, ry, rz] = rotX(lx * txtScale, ly * txtScale, lz * txtScale, txtCosX, txtSinX);
@@ -686,17 +686,17 @@
           }
         }
 
-        // Exact layout measured from official 3D scene bounds
-        emitExtrudedLine('///******///', -0.53, 0.445, 4.58, 0.12, 0.12);
-        emitExtrudedLine('RHODES ISLAND COMMUNICATION CHANNEL', 0.12, 0.68, 14.38, 0.02, 0.15);
+        // Exact condensed tall proportions & deep 3D extrusion matching official close-up
+        emitExtrudedLine('///******///', -0.52, 0.45, 4.56, 0.12, 0.14);
+        emitExtrudedLine('RHODES ISLAND COMMUNICATION CHANNEL', 0.17, 0.63, 14.38, 0.02, 0.13);
       })();
 
       // Back-to-front Painter's Algorithm with hidden-line `destination-out` occlusion
       drawItems.sort((a, b) => b.z - a.z);
       wctx.lineCap = 'round';
       wctx.lineJoin = 'round';
-      wctx.lineWidth = Math.max(1.0, 1.3 * S);
-      wctx.strokeStyle = '#5E5E5E';
+      wctx.lineWidth = Math.max(1.0, 1.25 * S);
+      wctx.strokeStyle = '#585A5E';
 
       for (const item of drawItems) {
         // Occlude any previously-drawn back edges behind this face
@@ -890,74 +890,115 @@
    */
   function drawFilterWidget(ctx, H, S, filterIcon, label) {
     ctx.save();
-    const cx = 148 * S;
-    const cy = H * 0.835;
-    const r = 27 * S;
-    const gap = 58 * S;
+    const cx = 152 * S;
+    const cy = H * 0.832;
+    const r = 29 * S;
+    const gap = 61 * S;
 
-    // Outer curved parentheses (   )
-    ctx.strokeStyle = '#2B2E32';
-    ctx.lineWidth = 10.5 * S;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(cx - 24 * S, cy - 2 * S, 54 * S, Math.PI * 0.82, Math.PI * 1.18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + 24 * S, cy - 2 * S, 54 * S, -Math.PI * 0.18, Math.PI * 0.18);
-    ctx.stroke();
+    // 3D matte charcoal outer brackets (   ) with crisp flat butt ends & extruded bevel shadow
+    function drawMatteBracket(arcCx, arcCy, arcR, a0, a1) {
+      ctx.save();
+      ctx.lineCap = 'butt';
+      // Subtle 3D cast & extrusion underside
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
+      ctx.shadowBlur = 6 * S;
+      ctx.shadowOffsetY = 4 * S;
+      ctx.strokeStyle = '#363739';
+      ctx.lineWidth = 11.5 * S;
+      ctx.beginPath();
+      ctx.arc(arcCx + 1.5 * S, arcCy + 2.5 * S, arcR, a0, a1);
+      ctx.stroke();
 
+      // Matte top-lit front face
+      ctx.shadowColor = 'transparent';
+      const bGrad = ctx.createLinearGradient(arcCx, arcCy - arcR * 0.6, arcCx, arcCy + arcR * 0.6);
+      bGrad.addColorStop(0, '#505153');
+      bGrad.addColorStop(0.55, '#464749');
+      bGrad.addColorStop(1, '#3B3C3E');
+      ctx.strokeStyle = bGrad;
+      ctx.lineWidth = 10.5 * S;
+      ctx.beginPath();
+      ctx.arc(arcCx, arcCy, arcR, a0, a1);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawMatteBracket(cx - 18 * S, cy + 4 * S, 57 * S, Math.PI * 0.78, Math.PI * 1.16);
+    drawMatteBracket(cx + 18 * S, cy - 6 * S, 57 * S, -Math.PI * 0.20, Math.PI * 0.18);
+
+    // Matte Lambertian clay / velvet sphere shading (zero plastic glossy hotspot)
     function drawSphere(sx, sy, rad, isDark, hasTail) {
       ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
-      ctx.shadowBlur = 12 * S;
-      ctx.shadowOffsetY = 6 * S;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
+      ctx.shadowBlur = 11 * S;
+      ctx.shadowOffsetY = 5 * S;
       ctx.beginPath();
       if (hasTail) {
-        ctx.arc(sx, sy, rad, Math.PI * 0.42, Math.PI * 2.34);
-        ctx.quadraticCurveTo(sx + rad * 0.12, sy + rad * 1.25, sx - rad * 0.24, sy + rad * 1.38);
+        ctx.arc(sx, sy, rad, Math.PI * 0.44, Math.PI * 2.34);
+        ctx.quadraticCurveTo(sx + rad * 0.14, sy + rad * 1.24, sx - rad * 0.26, sy + rad * 1.38);
         ctx.quadraticCurveTo(
-          sx - rad * 0.1,
-          sy + rad * 1.05,
-          sx + Math.cos(Math.PI * 0.42) * rad,
-          sy + Math.sin(Math.PI * 0.42) * rad
+          sx - rad * 0.10,
+          sy + rad * 1.04,
+          sx + Math.cos(Math.PI * 0.44) * rad,
+          sy + Math.sin(Math.PI * 0.44) * rad
         );
         ctx.closePath();
       } else {
         ctx.arc(sx, sy, rad, 0, Math.PI * 2);
       }
-      const grad = ctx.createRadialGradient(sx - rad * 0.3, sy - rad * 0.35, rad * 0.1, sx, sy, rad * 1.15);
+
+      // Soft top-lit diffuse clay gradient sampled directly from official matte shading
+      const grad = ctx.createLinearGradient(sx, sy - rad, sx, sy + (hasTail ? rad * 1.25 : rad));
       if (isDark) {
-        grad.addColorStop(0, '#555A60');
-        grad.addColorStop(0.55, '#2E3136');
-        grad.addColorStop(1, '#181A1D');
+        grad.addColorStop(0.00, '#58595B');
+        grad.addColorStop(0.32, '#4D4D4F');
+        grad.addColorStop(0.62, '#424345');
+        grad.addColorStop(0.84, '#343537');
+        grad.addColorStop(1.00, '#2A2B2D');
       } else {
-        grad.addColorStop(0, '#5AF2EA');
-        grad.addColorStop(0.52, '#22C2BE');
-        grad.addColorStop(1, '#0F6A6E');
+        grad.addColorStop(0.00, '#54DCE6');
+        grad.addColorStop(0.24, '#41C8D3');
+        grad.addColorStop(0.54, '#32A9B3');
+        grad.addColorStop(0.80, '#26848C');
+        grad.addColorStop(1.00, '#1E6268');
       }
       ctx.fillStyle = grad;
       ctx.fill();
+
+      // Subtle soft spherical limb falloff (ambient occlusion at edges, completely matte)
+      ctx.shadowColor = 'transparent';
+      ctx.clip();
+      const ao = ctx.createRadialGradient(sx, sy - rad * 0.28, rad * 0.35, sx, sy + rad * 0.12, rad * 1.18);
+      if (isDark) {
+        ao.addColorStop(0, 'rgba(255, 255, 255, 0.03)');
+        ao.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
+        ao.addColorStop(1, 'rgba(10, 12, 14, 0.22)');
+      } else {
+        ao.addColorStop(0, 'rgba(130, 240, 248, 0.06)');
+        ao.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
+        ao.addColorStop(1, 'rgba(14, 58, 64, 0.20)');
+      }
+      ctx.fillStyle = ao;
+      ctx.fillRect(sx - rad * 1.3, sy - rad * 1.3, rad * 2.6, rad * 2.9);
       ctx.restore();
     }
 
     if (filterIcon === 'favorites') {
-      // Procedural 3D-shaded ribbon + dark dot
       ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
-      ctx.shadowBlur = 14 * S;
-      ctx.shadowOffsetY = 6 * S;
-      drawRibbonIcon(ctx, cx - 6 * S, cy + 6 * S, 96 * S, '#24C7C3');
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+      ctx.shadowBlur = 12 * S;
+      ctx.shadowOffsetY = 5 * S;
+      drawRibbonIcon(ctx, cx - 6 * S, cy + 6 * S, 96 * S, '#32A9B3');
       ctx.restore();
       drawSphere(cx + 30 * S, cy - 30 * S, 19 * S, true, false);
     } else if (filterIcon === 'hashtag') {
-      // Procedural 3D-styled cyan/dark "#" bars
       ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.24)';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
       ctx.shadowBlur = 12 * S;
-      ctx.shadowOffsetY = 6 * S;
+      ctx.shadowOffsetY = 5 * S;
       ctx.lineCap = 'round';
       ctx.lineWidth = 18 * S;
-      ctx.strokeStyle = '#24C7C3';
+      ctx.strokeStyle = '#32A9B3';
       ctx.beginPath();
       ctx.moveTo(cx - 14 * S, cy - 42 * S);
       ctx.lineTo(cx - 26 * S, cy + 42 * S);
@@ -966,39 +1007,39 @@
       ctx.moveTo(cx - 42 * S, cy - 16 * S);
       ctx.lineTo(cx + 42 * S, cy - 16 * S);
       ctx.stroke();
-      ctx.strokeStyle = '#2E3136';
+      ctx.strokeStyle = '#444547';
       ctx.beginPath();
       ctx.moveTo(cx - 44 * S, cy + 18 * S);
       ctx.lineTo(cx + 40 * S, cy + 18 * S);
       ctx.stroke();
       ctx.restore();
     } else {
-      // Classic 2x2 sphere cluster
-      drawSphere(cx - gap * 0.48, cy - gap * 0.48, r, false, false);
-      drawSphere(cx + gap * 0.48, cy - gap * 0.48, r, false, false);
-      drawSphere(cx - gap * 0.48, cy + gap * 0.48, r, false, false);
-      drawSphere(cx + gap * 0.48, cy + gap * 0.48, r, true, true);
+      // Classic 2x2 matte sphere cluster with subtle organic diagonal tilt
+      drawSphere(cx - gap * 0.49, cy - gap * 0.46, r, false, false);
+      drawSphere(cx + gap * 0.49, cy - gap * 0.51, r, false, false);
+      drawSphere(cx - gap * 0.49, cy + gap * 0.51, r, false, false);
+      drawSphere(cx + gap * 0.49, cy + gap * 0.46, r, true, true);
     }
 
-    // Floating white pill badge ("全部" / "我的赞" / custom)
+    // Floating pure white pill badge ("全部" / "我的赞" / custom)
     const tagText = (label || '全部').trim();
     if (tagText) {
-      ctx.font = `600 ${Math.round(23 * S)}px ${FONT_SANS}`;
+      ctx.font = `600 ${Math.round(24 * S)}px ${FONT_SANS}`;
       const tw = ctx.measureText(tagText).width;
-      const pillW = Math.max(78 * S, tw + 34 * S);
-      const pillH = 44 * S;
-      const pillX = cx + 22 * S;
-      const pillY = cy - gap * 0.48 - pillH * 0.65;
+      const pillW = Math.max(92 * S, tw + 42 * S);
+      const pillH = 48 * S;
+      const pillX = cx + 26 * S;
+      const pillY = cy - gap * 0.51 - pillH * 0.54;
 
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.10)';
       ctx.shadowBlur = 10 * S;
       ctx.shadowOffsetY = 3 * S;
       roundRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
-      ctx.fillStyle = '#ECEEEF';
+      ctx.fillStyle = '#FFFFFF';
       ctx.fill();
       ctx.shadowColor = 'transparent';
 
-      ctx.fillStyle = '#18191B';
+      ctx.fillStyle = '#1A1B1D';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(tagText, pillX + pillW / 2, pillY + pillH / 2 + 1 * S);
