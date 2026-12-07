@@ -151,8 +151,9 @@
   let cachedBgKey = '';
 
   /**
-   * Pure procedural sleek geometric 2D polygon outlines (normalized x in [0..w], y in [0..1], y=0 top)
-   * with slender ~0.135 stroke weight and crisp low-poly curve faceting matching the official 3D typography.
+   * Pure procedural Source-Code-Pro-Regular-proportioned monospace 2D polygon outlines
+   * (normalized x in [0..w], y in [0..1] where 1.0 = cap-height 0.490; ultra-slender ~0.104 stroke)
+   * with crisp low-poly curve faceting matching the official 3D wireframe typography.
    */
   const GLYPH_3D = (function buildGlyphPolys() {
     function arcPts(cx, cy, rx, ry, segs, a0, a1) {
@@ -164,119 +165,124 @@
       return pts;
     }
 
-    // O: crisp 10-sided low-poly faceted oval ring (matches sculptural wireframe facets)
-    const oOuter = arcPts(0.36, 0.50, 0.36, 0.50, 10, -Math.PI / 2, Math.PI * 1.5).slice(0, -1);
-    const oHole = arcPts(0.36, 0.50, 0.225, 0.365, 10, Math.PI * 1.5, -Math.PI / 2).slice(0, -1);
+    // O: crisp 10-sided low-poly slender oval (w/h = 0.71, slender 0.104 wall, open interior)
+    const oOuter = arcPts(0.355, 0.50, 0.355, 0.518, 10, -Math.PI / 2, Math.PI * 1.5).slice(0, -1);
+    const oHole = arcPts(0.355, 0.50, 0.250, 0.415, 10, Math.PI * 1.5, -Math.PI / 2).slice(0, -1);
 
-    // C: crisp low-poly open right arc (+v downward: 0.56 = lower-right -> PI = left -> 2PI-0.56 = upper-right)
+    // C: crisp 8-facet low-poly open right arc (+v downward: 0.54 lower-right -> PI left -> 2PI-0.54 upper-right)
     const cOuter = [
-      ...arcPts(0.35, 0.50, 0.35, 0.50, 8, 0.56, Math.PI * 2 - 0.56),
-      ...arcPts(0.35, 0.50, 0.215, 0.365, 8, Math.PI * 2 - 0.62, 0.62),
+      ...arcPts(0.355, 0.50, 0.350, 0.518, 8, 0.54, Math.PI * 2 - 0.54),
+      ...arcPts(0.355, 0.50, 0.246, 0.415, 8, Math.PI * 2 - 0.58, 0.58),
     ];
 
-    // D: slender flat left stem + 5-facet low-poly right curve
+    // D: slender 0.104 flat left stem + 5-facet low-poly right curve (w/h = 0.68)
     const dOuter = [
       [0, 0],
-      [0.31, 0],
-      ...arcPts(0.31, 0.50, 0.37, 0.50, 5, -Math.PI / 2, Math.PI / 2),
+      [0.27, 0],
+      ...arcPts(0.27, 0.50, 0.41, 0.50, 5, -Math.PI / 2, Math.PI / 2),
       [0, 1],
     ];
     const dHole = [
-      [0.135, 0.13],
-      [0.30, 0.13],
-      ...arcPts(0.30, 0.50, 0.24, 0.37, 5, -Math.PI / 2, Math.PI / 2),
-      [0.135, 0.87],
+      [0.104, 0.096],
+      [0.26, 0.096],
+      ...arcPts(0.26, 0.50, 0.305, 0.404, 5, -Math.PI / 2, Math.PI / 2),
+      [0.104, 0.904],
     ];
 
-    // R: slender stem + 5-facet upper bowl + sharp diagonal leg
-    const rBowlOut = arcPts(0.34, 0.28, 0.31, 0.28, 5, -Math.PI / 2, Math.PI / 2);
+    // R: ultra-slender 0.104 stem + compact 5-facet upper bowl (y=0..0.52) + sharp slender leg (w/h = 0.66)
+    const rBowlOut = arcPts(0.33, 0.265, 0.295, 0.265, 5, -Math.PI / 2, Math.PI / 2);
     const rOuter = [
       [0, 0],
-      [0.34, 0],
+      [0.33, 0],
       ...rBowlOut.slice(1, -1),
-      [0.44, 0.55],
-      [0.67, 1.0],
-      [0.51, 1.0],
-      [0.30, 0.56],
-      [0.135, 0.56],
-      [0.135, 1.0],
+      [0.42, 0.52],
+      [0.66, 1.0],
+      [0.535, 1.0],
+      [0.31, 0.535],
+      [0.104, 0.535],
+      [0.104, 1.0],
       [0, 1.0],
     ];
     const rHole = [
-      [0.135, 0.125],
-      [0.33, 0.125],
-      ...arcPts(0.33, 0.28, 0.185, 0.155, 5, -Math.PI / 2, Math.PI / 2),
-      [0.135, 0.435],
+      [0.104, 0.096],
+      [0.32, 0.096],
+      ...arcPts(0.32, 0.265, 0.195, 0.168, 5, -Math.PI / 2, Math.PI / 2),
+      [0.104, 0.435],
     ];
 
-    // U: slender vertical stems + 5-facet low-poly bottom curve
+    // U: ultra-slender 0.104 vertical stems + 5-facet low-poly bottom curve (w/h = 0.65)
     const uOuter = [
       [0, 0],
-      [0.135, 0],
-      [0.135, 0.66],
-      ...arcPts(0.34, 0.66, 0.205, 0.21, 5, Math.PI, 0),
-      [0.545, 0],
-      [0.68, 0],
-      [0.68, 0.66],
-      ...arcPts(0.34, 0.66, 0.34, 0.34, 5, 0, Math.PI),
+      [0.104, 0],
+      [0.104, 0.68],
+      ...arcPts(0.325, 0.68, 0.221, 0.235, 5, Math.PI, 0),
+      [0.546, 0],
+      [0.65, 0],
+      [0.65, 0.68],
+      ...arcPts(0.325, 0.68, 0.325, 0.335, 5, 0, Math.PI),
     ];
 
-    // S: slender crisp low-poly geometric S
+    // S: open slender Source-Code-Pro-style low-poly S (0.104 stroke, open diagonal ends)
     const sOuter = [
-      [0.62, 0.22], [0.49, 0.22], [0.44, 0.13], [0.22, 0.13], [0.15, 0.21], [0.15, 0.33],
-      [0.22, 0.40], [0.49, 0.46], [0.61, 0.56], [0.65, 0.72], [0.59, 0.89], [0.46, 0.99],
-      [0.18, 0.99], [0.05, 0.90], [0.00, 0.75], [0.135, 0.75], [0.19, 0.86], [0.44, 0.86],
-      [0.51, 0.78], [0.51, 0.66], [0.44, 0.58], [0.16, 0.52], [0.05, 0.42], [0.01, 0.27],
-      [0.07, 0.10], [0.20, 0.01], [0.47, 0.01], [0.59, 0.10],
+      [0.62, 0.12], [0.55, 0.20], [0.43, 0.10], [0.24, 0.10], [0.135, 0.19], [0.135, 0.31],
+      [0.24, 0.40], [0.49, 0.48], [0.62, 0.59], [0.66, 0.75], [0.59, 0.92], [0.44, 1.015],
+      [0.20, 1.015], [0.05, 0.93], [0.00, 0.85], [0.07, 0.77], [0.21, 0.91], [0.43, 0.91],
+      [0.54, 0.82], [0.54, 0.69], [0.45, 0.58], [0.18, 0.49], [0.06, 0.39], [0.02, 0.24],
+      [0.09, 0.08], [0.23, -0.015], [0.45, -0.015], [0.57, 0.05],
     ];
 
-    // *: sleek 6-pointed star asterisk
+    // *: sleek 6-arm monospace asterisk (w/h = 0.64, compact upper-centered)
     const starPts = [];
     for (let i = 0; i < 12; i++) {
       const a = -Math.PI / 2 + (i * Math.PI) / 6;
-      const rad = i % 2 === 0 ? 0.34 : 0.11;
-      starPts.push([0.36 + Math.cos(a) * rad, 0.50 + Math.sin(a) * rad * 1.08]);
+      const rad = i % 2 === 0 ? 0.32 : 0.092;
+      starPts.push([0.32 + Math.cos(a) * rad, 0.36 + Math.sin(a) * rad]);
     }
 
     return {
       A: {
-        w: 0.70,
+        w: 0.73,
         loops: [
-          [[0.28, 0], [0.42, 0], [0.70, 1], [0.555, 1], [0.48, 0.73], [0.22, 0.73], [0.145, 1], [0, 1]],
-          [[0.35, 0.17], [0.255, 0.60], [0.445, 0.60]],
+          [[0.31, 0], [0.42, 0], [0.73, 1], [0.615, 1], [0.525, 0.71], [0.205, 0.71], [0.115, 1], [0, 1]],
+          [[0.365, 0.135], [0.24, 0.61], [0.49, 0.61]],
         ],
       },
-      C: { w: 0.68, loops: [cOuter] },
+      C: { w: 0.70, loops: [cOuter] },
       D: { w: 0.68, loops: [dOuter, dHole] },
       E: {
-        w: 0.60,
-        loops: [[[0, 0], [0.60, 0], [0.60, 0.13], [0.135, 0.13], [0.135, 0.42], [0.53, 0.42], [0.53, 0.55], [0.135, 0.55], [0.135, 0.87], [0.60, 0.87], [0.60, 1], [0, 1]]],
+        w: 0.59,
+        loops: [[[0, 0], [0.59, 0], [0.59, 0.096], [0.104, 0.096], [0.104, 0.435], [0.52, 0.435], [0.52, 0.531], [0.104, 0.531], [0.104, 0.904], [0.59, 0.904], [0.59, 1], [0, 1]]],
       },
       H: {
-        w: 0.66,
-        loops: [[[0, 0], [0.135, 0], [0.135, 0.43], [0.525, 0.43], [0.525, 0], [0.66, 0], [0.66, 1], [0.525, 1], [0.525, 0.56], [0.135, 0.56], [0.135, 1], [0, 1]]],
+        w: 0.64,
+        loops: [[[0, 0], [0.104, 0], [0.104, 0.435], [0.536, 0.435], [0.536, 0], [0.64, 0], [0.64, 1], [0.536, 1], [0.536, 0.532], [0.104, 0.532], [0.104, 1], [0, 1]]],
       },
-      I: { w: 0.16, loops: [[[0, 0], [0.16, 0], [0.16, 1], [0, 1]]] },
-      L: { w: 0.56, loops: [[[0, 0], [0.135, 0], [0.135, 0.87], [0.56, 0.87], [0.56, 1], [0, 1]]] },
+      // Monospace serifed I (matches Source Code Pro Regular I: slender 0.104 stem & 0.096 serifs)
+      I: {
+        w: 0.58,
+        loops: [[[0, 0], [0.58, 0], [0.58, 0.096], [0.342, 0.096], [0.342, 0.904], [0.58, 0.904], [0.58, 1], [0, 1], [0, 0.904], [0.238, 0.904], [0.238, 0.096], [0, 0.096]]],
+      },
+      L: { w: 0.58, loops: [[[0, 0], [0.104, 0], [0.104, 0.904], [0.58, 0.904], [0.58, 1], [0, 1]]] },
       M: {
-        w: 0.82,
-        loops: [[[0, 0], [0.16, 0], [0.41, 0.58], [0.66, 0], [0.82, 0], [0.82, 1], [0.685, 1], [0.685, 0.25], [0.46, 0.77], [0.36, 0.77], [0.135, 0.25], [0.135, 1], [0, 1]]],
+        w: 0.72,
+        loops: [[[0, 0], [0.125, 0], [0.36, 0.60], [0.595, 0], [0.72, 0], [0.72, 1], [0.616, 1], [0.616, 0.21], [0.405, 0.76], [0.315, 0.76], [0.104, 0.21], [0.104, 1], [0, 1]]],
       },
       N: {
-        w: 0.68,
-        loops: [[[0, 0], [0.145, 0], [0.545, 0.74], [0.545, 0], [0.68, 0], [0.68, 1], [0.535, 1], [0.135, 0.26], [0.135, 1], [0, 1]]],
-      },
-      O: { w: 0.72, loops: [oOuter, oHole] },
-      R: { w: 0.67, loops: [rOuter, rHole] },
-      S: { w: 0.65, loops: [sOuter] },
-      T: {
         w: 0.64,
-        loops: [[[0, 0], [0.64, 0], [0.64, 0.13], [0.388, 0.13], [0.388, 1], [0.252, 1], [0.252, 0.13], [0, 0.13]]],
+        loops: [[[0, 0], [0.115, 0], [0.536, 0.78], [0.536, 0], [0.64, 0], [0.64, 1], [0.525, 1], [0.104, 0.22], [0.104, 1], [0, 1]]],
       },
-      U: { w: 0.68, loops: [uOuter] },
-      '/': { w: 0.44, loops: [[[0.31, 0], [0.44, 0], [0.13, 1], [0, 1]]] },
-      '*': { w: 0.72, loops: [starPts] },
-      ' ': { w: 0.42, loops: [] },
+      O: { w: 0.71, loops: [oOuter, oHole] },
+      R: { w: 0.66, loops: [rOuter, rHole] },
+      S: { w: 0.66, loops: [sOuter] },
+      T: {
+        w: 0.66,
+        loops: [[[0, 0], [0.66, 0], [0.66, 0.096], [0.382, 0.096], [0.382, 1], [0.278, 1], [0.278, 0.096], [0, 0.096]]],
+      },
+      U: { w: 0.65, loops: [uOuter] },
+      // Tall slender diagonal slash matching Source Code Pro Regular
+      '/': { w: 0.58, loops: [[[0.47, -0.14], [0.58, -0.14], [0.11, 1.18], [0, 1.18]]] },
+      '*': { w: 0.64, loops: [starPts] },
+      ' ': { w: 0.64, loops: [] },
     };
   })();
 
@@ -604,98 +610,95 @@
         }
       })();
 
-      // 4B. Pure Procedural 3D Extruded Wireframe Typography
+      // 4B. Pure Procedural 3D Extruded Wireframe Typography (exact Source Code Pro monospace grid)
       // Line 1 (above, centered): "///******///"
       // Line 2 (main horizon):    "RHODES ISLAND COMMUNICATION CHANNEL"
       (function buildProcedural3DText() {
         const txtScale = 3.2265;
         const txtCosX = Math.cos(1.3461), txtSinX = Math.sin(1.3461);
         const txtTx = 0.1859, txtTy = 9.2863, txtTz = -9.3186;
-        const halfDepth = 0.092;
+        const halfDepth = 0.060; // exact official extrusion depth 0.120 (~2x stroke thickness!)
 
         function textPt(lx, ly, lz) {
           const [rx, ry, rz] = rotX(lx * txtScale, ly * txtScale, lz * txtScale, txtCosX, txtSinX);
           return projectRootPt(rx + txtTx, ry + txtTy, rz + txtTz);
         }
 
-        function emitExtrudedLine(str, zTop, lineH, targetSpanX, centerX, letterGap) {
+        // True monospace grid layout: every character occupies fixed cellAdvance, with uniform capH scale
+        function emitMonospaceLine(str, zTop, capH, cellAdvance, centerX) {
           const chars = Array.from(str);
-          let rawUnits = 0;
-          for (let i = 0; i < chars.length; i++) {
-            const g = GLYPH_3D[chars[i]] || GLYPH_3D[' '];
-            rawUnits += g.w + (i < chars.length - 1 ? letterGap : 0);
-          }
-          const xScale = targetSpanX / rawUnits;
-          let curX = centerX - targetSpanX * 0.5;
+          const totalW = chars.length * cellAdvance;
+          const startX = centerX - totalW * 0.5;
 
-          for (const ch of chars) {
+          chars.forEach((ch, idx) => {
             const g = GLYPH_3D[ch] || GLYPH_3D[' '];
-            if (g.loops.length) {
-              const frontLoops = [];
-              const backLoops = [];
-              const frontEdges = [];
-              const backEdges = [];
-              let fzSum = 0, fzCnt = 0, bzSum = 0, bzCnt = 0;
+            if (!g.loops.length) return;
+            const glyphW = g.w * capH;
+            const glyphX = startX + idx * cellAdvance + (cellAdvance - glyphW) * 0.5;
 
-              for (const loop of g.loops) {
-                const fl = [];
-                const bl = [];
-                for (const [u, v] of loop) {
-                  const px = curX + u * xScale;
-                  const pz = zTop + v * lineH;
-                  const pf = textPt(px, halfDepth, pz);
-                  const pb = textPt(px, -halfDepth, pz);
-                  if (!pf || !pb) continue;
-                  fl.push(pf);
-                  bl.push(pb);
-                  fzSum += pf[2]; fzCnt++;
-                  bzSum += pb[2]; bzCnt++;
-                }
-                if (fl.length < 3) continue;
-                frontLoops.push(fl);
-                backLoops.push(bl);
+            const frontLoops = [];
+            const backLoops = [];
+            const frontEdges = [];
+            const backEdges = [];
+            let fzSum = 0, fzCnt = 0, bzSum = 0, bzCnt = 0;
 
-                for (let k = 0; k < fl.length; k++) {
-                  const nk = (k + 1) % fl.length;
-                  const f0 = fl[k], f1 = fl[nk];
-                  const b0 = bl[k], b1 = bl[nk];
-                  frontEdges.push([f0[0], f0[1], f1[0], f1[1]]);
-                  backEdges.push([b0[0], b0[1], b1[0], b1[1]]);
-                  // Extrusion side quad connecting front edge to back edge
-                  const sz = (f0[2] + f1[2] + b1[2] + b0[2]) * 0.25;
-                  drawItems.push({
-                    z: sz,
-                    occLoops: [[f0, f1, b1, b0]],
-                    edgeSegs: [
-                      [f0[0], f0[1], b0[0], b0[1]],
-                      [f0[0], f0[1], f1[0], f1[1]],
-                      [b0[0], b0[1], b1[0], b1[1]],
-                    ],
-                  });
-                }
+            for (const loop of g.loops) {
+              const fl = [];
+              const bl = [];
+              for (const [u, v] of loop) {
+                const px = glyphX + u * capH;
+                const pz = zTop + v * capH;
+                const pf = textPt(px, halfDepth, pz);
+                const pb = textPt(px, -halfDepth, pz);
+                if (!pf || !pb) continue;
+                fl.push(pf);
+                bl.push(pb);
+                fzSum += pf[2]; fzCnt++;
+                bzSum += pb[2]; bzCnt++;
               }
+              if (fl.length < 3) continue;
+              frontLoops.push(fl);
+              backLoops.push(bl);
 
-              if (backLoops.length && bzCnt > 0) {
-                drawItems.push({ z: bzSum / bzCnt + 0.02, occLoops: backLoops, edgeSegs: backEdges });
-              }
-              if (frontLoops.length && fzCnt > 0) {
-                drawItems.push({ z: fzSum / fzCnt - 0.02, occLoops: frontLoops, edgeSegs: frontEdges });
+              for (let k = 0; k < fl.length; k++) {
+                const nk = (k + 1) % fl.length;
+                const f0 = fl[k], f1 = fl[nk];
+                const b0 = bl[k], b1 = bl[nk];
+                frontEdges.push([f0[0], f0[1], f1[0], f1[1]]);
+                backEdges.push([b0[0], b0[1], b1[0], b1[1]]);
+                // Extrusion side quad connecting front edge to back edge
+                const sz = (f0[2] + f1[2] + b1[2] + b0[2]) * 0.25;
+                drawItems.push({
+                  z: sz,
+                  occLoops: [[f0, f1, b1, b0]],
+                  edgeSegs: [
+                    [f0[0], f0[1], b0[0], b0[1]],
+                    [f0[0], f0[1], f1[0], f1[1]],
+                    [b0[0], b0[1], b1[0], b1[1]],
+                  ],
+                });
               }
             }
-            curX += (g.w + letterGap) * xScale;
-          }
+
+            if (backLoops.length && bzCnt > 0) {
+              drawItems.push({ z: bzSum / bzCnt + 0.02, occLoops: backLoops, edgeSegs: backEdges });
+            }
+            if (frontLoops.length && fzCnt > 0) {
+              drawItems.push({ z: fzSum / fzCnt - 0.02, occLoops: frontLoops, edgeSegs: frontEdges });
+            }
+          });
         }
 
-        // Exact condensed tall proportions & deep 3D extrusion matching official close-up
-        emitExtrudedLine('///******///', -0.52, 0.45, 4.56, 0.12, 0.14);
-        emitExtrudedLine('RHODES ISLAND COMMUNICATION CHANNEL', 0.17, 0.63, 14.38, 0.02, 0.13);
+        // Exact official monospace modeling parameters: capH = 0.490, cellAdvance = 0.414, depth = 0.120
+        emitMonospaceLine('///******///', -0.46, 0.490, 0.414, 0.0);
+        emitMonospaceLine('RHODES ISLAND COMMUNICATION CHANNEL', 0.301, 0.490, 0.414, 0.015);
       })();
 
       // Back-to-front Painter's Algorithm with hidden-line `destination-out` occlusion
       drawItems.sort((a, b) => b.z - a.z);
       wctx.lineCap = 'round';
       wctx.lineJoin = 'round';
-      wctx.lineWidth = Math.max(1.0, 1.25 * S);
+      wctx.lineWidth = Math.max(0.85, 0.95 * S);
       wctx.strokeStyle = '#585A5E';
 
       for (const item of drawItems) {
