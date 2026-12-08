@@ -208,12 +208,56 @@
   const fileJsonInput = document.getElementById('fileJsonInput');
   const fileItemAvatarInput = document.getElementById('fileItemAvatarInput');
   const fileCardPhotoInput = document.getElementById('fileCardPhotoInput');
+  const btnToggleMotion = document.getElementById('btnToggleMotion');
+  const btnReplayEntrance = document.getElementById('btnReplayEntrance');
 
   let hitRegions = [];
   let renderPending = false;
+  let renderingNow = false;
+  let rafLoopId = 0;
   let avatarUploadTarget = null; // { cb, title }
   let cardMediaUploadTarget = null; // { cb, cropOpts }
   let toastTimer = null;
+
+  const prefersReduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Live animation & interactive physics state (driven at 60fps when active, 0% CPU when idle)
+  const anim = {
+    now: performance.now(),
+    lastTickMs: 0,
+    motionEnabled: !prefersReduced,
+    bgTimeMs: 0,
+    entranceStartMs: prefersReduced ? 0 : performance.now(),
+    isExport: false,
+    // Smooth inertial feed scrolling
+    scrollY: 0,
+    targetScrollY: 0,
+    scrollVel: 0,
+    maxScrollY: 600,
+    isDraggingFeed: false,
+    // Interactive hover/press/pop states
+    hoverKey: null,
+    pressKey: null,
+    cardHover: {},
+    likePulses: {},
+    headerPressMs: 0,
+    filterPopMs: 0,
+    filterMenuOpen: false,
+    filterMenuProgress: 0,
+    modalTransition: {
+      active: false,
+      dir: 'open',
+      startMs: 0,
+      dur: 340,
+      progress: 1,
+      originRect: null,
+    },
+    musicPlaying: {},
+    musicPlayPulseMs: {},
+    musicProgress: { modal: 0.34 },
+  };
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -222,14 +266,185 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
   }
 
-  function scheduleRender() {
-    if (renderPending) return;
-    renderPending = true;
-    requestAnimationFrame(async () => {
+  function hasActiveAnimation(now) {
+    const mode = state.mode || 'full_modal';
+    const has3DBg = mode === 'full_modal' || mode === 'feed' || state.cleanBg === 'wireframe';
+    if (anim.motionEnabled && has3DBg) return true;
+    if (anim.entranceStartMs && now - anim.entranceStartMs < 2260) return true;
+    if (anim.modalTransition.active) return true;
+    const menuTarget = anim.filterMenuOpen ? 1 : 0;
+    if (Math.abs(anim.filterMenuProgress - menuTarget) > 0.004) return true;
+    if (anim.isDraggingFeed) return true;
+    if (Math.abs(anim.scrollVel) > 0.15) return true;
+    if (Math.abs(anim.targetScrollY - anim.scrollY) > 0.25) return true;
+    if (anim.scrollY < -0.25 || anim.scrollY > anim.maxScrollY + 0.25) return true;
+    if (anim.headerPressMs && now - anim.headerPressMs < 340) return true;
+    if (anim.filterPopMs && now - anim.filterPopMs < 380) return true;
+    for (const k in anim.likePulses) {
+      if (now - anim.likePulses[k].startMs < 480) return true;
+    }
+    for (const k in anim.musicPlayPulseMs) {
+      if (now - anim.musicPlayPulseMs[k] < 360) return true;
+    }
+    for (const k in anim.musicPlaying) {
+      if (anim.musicPlaying[k]) return true;
+    }
+    for (const k in anim.cardHover) {
+      const target = anim.hoverKey === `card:${k}` || anim.hoverKey === `card_like:${k}` || anim.hoverKey === `music_play:card:${k}` ? 1 : 0;
+      if (Math.abs((anim.cardHover[k] || 0) - target) > 0.01) return true;
+    }
+    return false;
+  }
+
+  function stepAnimations(now) {
+    const dt = anim.lastTickMs ? Math.min(48, Math.max(0, now - anim.lastTickMs)) : 16;
+    anim.lastTickMs = now;
+    anim.now = now;
+
+    // 1. Living 3D ambient camera clock
+    if (anim.motionEnabled) {
+      anim.bgTimeMs += dt;
+    }
+
+    // 2. Modal open/close transition
+    if (anim.modalTransition.active) {
+      const mt = anim.modalTransition;
+      mt.progress = Math.min(1, (now - mt.startMs) / mt.dur);
+      if (mt.progress >= 1) {
+        mt.active = false;
+      }
+    }
+
+    // 3. Filter popover menu spring
+    const menuTarget = anim.filterMenuOpen ? 1 : 0;
+    const menuLerp = 1 - Math.exp(-dt * 0.018);
+    anim.filterMenuProgress += (menuTarget - anim.filterMenuProgress) * menuLerp;
+    if (Math.abs(menuTarget - anim.filterMenuProgress) < 0.003) {
+      anim.filterMenuProgress = menuTarget;
+    }
+
+    // 4. Smooth inertial & rubber-band feed scroll
+    if (state.mode === 'feed') {
+      if (!anim.isDraggingFeed) {
+        if (Math.abs(anim.scrollVel) > 0.08) {
+          anim.scrollY += anim.scrollVel * (dt / 16.67);
+          anim.targetScrollY = anim.scrollY;
+          const friction = anim.scrollY < 0 || anim.scrollY > anim.maxScrollY ? 0.72 : 0.91;
+          anim.scrollVel *= Math.pow(friction, dt / 16.67);
+          if (Math.abs(anim.scrollVel) < 0.12) anim.scrollVel = 0;
+        }
+        // Elastic rubber-band clamp back to [0 .. maxScrollY]
+        const clampedTarget = Math.max(0, Math.min(anim.maxScrollY, anim.targetScrollY));
+        anim.targetScrollY = clampedTarget;
+        const scrollLerp = 1 - Math.exp(-dt * 0.014);
+        anim.scrollY += (clampedTarget - anim.scrollY) * scrollLerp;
+        if (Math.abs(clampedTarget - anim.scrollY) < 0.2 && Math.abs(anim.scrollVel) < 0.12) {
+          anim.scrollY = clampedTarget;
+        }
+        const rounded = Math.max(0, Math.round(anim.scrollY));
+        if (state.feedScrollY !== rounded) {
+          state.feedScrollY = rounded;
+          rangeFeedScroll.max = String(Math.max(400, anim.maxScrollY));
+          rangeFeedScroll.value = String(Math.min(parseInt(rangeFeedScroll.max, 10), rounded));
+          valFeedScroll.textContent = `${rounded}px`;
+        }
+      }
+    }
+
+    // 5. Smooth card hover lift interpolation
+    const cardCount = Array.isArray(state.feedCards) ? state.feedCards.length : 0;
+    const hoverLerp = 1 - Math.exp(-dt * 0.016);
+    for (let i = 0; i < cardCount; i++) {
+      const hovered =
+        state.mode === 'feed' &&
+        !anim.isDraggingFeed &&
+        (anim.hoverKey === `card:${i}` || anim.hoverKey === `card_like:${i}` || anim.hoverKey === `music_play:card:${i}`);
+      const target = hovered ? 1 : 0;
+      const cur = anim.cardHover[i] || 0;
+      const next = cur + (target - cur) * hoverLerp;
+      anim.cardHover[i] = Math.abs(target - next) < 0.005 ? target : next;
+    }
+
+    // 6. Live music playback progress
+    for (const k in anim.musicPlaying) {
+      if (anim.musicPlaying[k]) {
+        const curP = typeof anim.musicProgress[k] === 'number' ? anim.musicProgress[k] : 0.34;
+        anim.musicProgress[k] = (curP + dt * 0.000018) % 1;
+      }
+    }
+  }
+
+  function ensureAnimLoop() {
+    if (rafLoopId) return;
+    anim.lastTickMs = performance.now();
+    rafLoopId = requestAnimationFrame(runAnimFrame);
+  }
+
+  async function runAnimFrame(now) {
+    rafLoopId = 0;
+    stepAnimations(now);
+    if (!renderingNow) {
+      renderingNow = true;
+      try {
+        hitRegions = await RENDERER.renderScene(canvas, state, anim);
+        if (typeof hitRegions.maxScrollY === 'number') {
+          anim.maxScrollY = hitRegions.maxScrollY;
+        }
+        updateStatusBadge();
+      } finally {
+        renderingNow = false;
+      }
+    }
+    if (hasActiveAnimation(performance.now()) || renderPending) {
       renderPending = false;
-      hitRegions = await RENDERER.renderScene(canvas, state);
-      updateStatusBadge();
-    });
+      rafLoopId = requestAnimationFrame(runAnimFrame);
+    }
+  }
+
+  function scheduleRender() {
+    renderPending = true;
+    ensureAnimLoop();
+  }
+
+  function triggerModalOpen(originRect) {
+    anim.filterMenuOpen = false;
+    anim.modalTransition = {
+      active: true,
+      dir: 'open',
+      startMs: performance.now(),
+      dur: 340,
+      progress: 0,
+      originRect: originRect ? { ...originRect } : null,
+    };
+    scheduleRender();
+  }
+
+  function triggerModalClose() {
+    anim.modalTransition = {
+      active: true,
+      dir: 'close',
+      startMs: performance.now(),
+      dur: 220,
+      progress: 0,
+      originRect: anim.modalTransition.originRect || null,
+    };
+    state.mode = 'feed';
+    syncFormFromState();
+  }
+
+  function triggerLikePulse(key, liked) {
+    anim.likePulses[key] = { startMs: performance.now(), liked: Boolean(liked) };
+    scheduleRender();
+  }
+
+  function replayEntrance() {
+    anim.entranceStartMs = performance.now();
+    if (state.mode !== 'full_modal' && state.mode !== 'feed') {
+      state.mode = 'full_modal';
+      syncFormFromState();
+    }
+    scheduleRender();
+    showToast('正在播放原版 3D 镜头入场动效');
   }
 
   function updateStatusBadge() {
@@ -243,16 +458,16 @@
     resBadge.textContent = `${canvas.width} × ${canvas.height} · ${modeName}`;
     if (state.mode === 'feed') {
       stageTip.textContent =
-        '提示：滚轮可上下滚动动态流 · 点击卡片可进入详情弹窗 · 点击点赞图标可实时切换状态';
+        '提示：滚轮或拖拽可惯性滑动动态流 · 点击卡片流畅展开详情 · 点击左下角筛选球可展开菜单';
     } else if (state.mode === 'full_modal') {
       stageTip.textContent =
-        '提示：支持拖拽/Ctrl+V 换图 · 点击弹窗外暗色区域可退回频道动态流 · 点击点赞可实时切换';
+        '提示：拖拽/Ctrl+V 换图 · 点击左上返回条或暗区退回动态流 · 点击点赞/播放键体验原版交互动效';
     } else if (state.mode === 'feed_card') {
       stageTip.textContent =
-        '提示：首页卡片高度随内容自适应 · 支持拖拽/Ctrl+V 换图 · 点击点赞图标可切换状态';
+        '提示：首页卡片高度随内容自适应 · 支持拖拽/Ctrl+V 换图 · 点击点赞/播放图标体验交互动效';
     } else {
       stageTip.textContent =
-        '提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」可实时切换状态';
+        '提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」或「播放」体验原版动效';
     }
   }
 
@@ -1142,14 +1357,27 @@
     } else if (key === 'feed_wall') {
       state.mode = 'feed';
       state.feedScrollY = 0;
+      anim.scrollY = 0;
+      anim.targetScrollY = 0;
+      anim.scrollVel = 0;
       showToast('已切换为「频道首页动态流」全景模式');
     }
     syncFormFromState();
   }
 
-  // Export PNG / Copy PNG / Save JSON
-  function exportPng() {
+  // Export PNG / Copy PNG / Save JSON (always render a crisp static full-res frame before capture)
+  async function renderCleanExportFrame() {
+    await RENDERER.renderScene(canvas, state, {
+      ...anim,
+      isExport: true,
+      scrollY: state.feedScrollY || 0,
+    });
+  }
+
+  async function exportPng() {
+    await renderCleanExportFrame();
     canvas.toBlob((blob) => {
+      scheduleRender();
       if (!blob) {
         showToast('导出失败，请重试');
         return;
@@ -1177,11 +1405,14 @@
 
   async function copyPng() {
     try {
+      await renderCleanExportFrame();
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      scheduleRender();
       if (!blob) throw new Error('no blob');
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
       showToast('已复制高清图片到剪贴板！');
     } catch {
+      scheduleRender();
       showToast('当前环境不支持直接写入剪贴板，请使用「导出 PNG」');
     }
   }
@@ -1200,13 +1431,41 @@
   }
 
   function bindEvents() {
-    // Mode switch
+    // Mode switch (with smooth modal open/close transitions between feed <-> full_modal)
     document.querySelectorAll('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.mode = btn.dataset.mode;
-        syncFormFromState();
+        const prevMode = state.mode;
+        const nextMode = btn.dataset.mode;
+        if (prevMode === nextMode) return;
+        anim.filterMenuOpen = false;
+        if (prevMode === 'feed' && nextMode === 'full_modal') {
+          state.mode = nextMode;
+          triggerModalOpen(null);
+          syncFormFromState();
+        } else if (prevMode === 'full_modal' && nextMode === 'feed') {
+          triggerModalClose();
+        } else {
+          state.mode = nextMode;
+          syncFormFromState();
+        }
       });
     });
+
+    // Motion toggle & Replay 3D entrance controls
+    if (btnToggleMotion) {
+      btnToggleMotion.classList.toggle('active', anim.motionEnabled);
+      btnToggleMotion.textContent = anim.motionEnabled ? '动效: 开' : '动效: 关';
+      btnToggleMotion.addEventListener('click', () => {
+        anim.motionEnabled = !anim.motionEnabled;
+        btnToggleMotion.classList.toggle('active', anim.motionEnabled);
+        btnToggleMotion.textContent = anim.motionEnabled ? '动效: 开' : '动效: 关';
+        scheduleRender();
+        showToast(anim.motionEnabled ? '已开启背景 3D 动效与交互动画' : '已暂停背景 3D 持续漂移动效');
+      });
+    }
+    if (btnReplayEntrance) {
+      btnReplayEntrance.addEventListener('click', replayEntrance);
+    }
 
     // Editor tabs
     document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -1472,7 +1731,7 @@
 
     toggleLiked.addEventListener('change', () => {
       state.post.liked = toggleLiked.checked;
-      scheduleRender();
+      triggerLikePulse('modal', state.post.liked);
     });
 
     // Like list display mode ("text" vs "avatars")
@@ -1534,8 +1793,12 @@
       scheduleRender();
     });
     rangeFeedScroll.addEventListener('input', () => {
-      state.feedScrollY = parseInt(rangeFeedScroll.value, 10);
-      valFeedScroll.textContent = `${state.feedScrollY}px`;
+      const val = parseInt(rangeFeedScroll.value, 10);
+      state.feedScrollY = val;
+      anim.scrollY = val;
+      anim.targetScrollY = val;
+      anim.scrollVel = 0;
+      valFeedScroll.textContent = `${val}px`;
       scheduleRender();
     });
     document.getElementById('btnAddFeedCard').addEventListener('click', () => {
@@ -1660,7 +1923,7 @@
       }
     });
 
-    // Interactive canvas hit-testing (Like button, Feed Card click, Modal backdrop close, Wheel scroll)
+    // Interactive canvas hit-testing, inertial drag-to-scroll, hover states & button click springs
     function canvasPointFromEvent(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -1669,41 +1932,192 @@
       };
     }
 
-    canvas.addEventListener('mousemove', (e) => {
-      const pt = canvasPointFromEvent(e);
-      const hit = hitRegions.find(
+    function findHit(pt) {
+      return hitRegions.find(
         (h) => pt.x >= h.rect.x && pt.x <= h.rect.x + h.rect.w && pt.y >= h.rect.y && pt.y <= h.rect.y + h.rect.h
       );
-      canvas.style.cursor = hit && hit.type !== 'modal_inside' ? 'pointer' : 'default';
+    }
+
+    function hitToKey(hit) {
+      if (!hit || hit.type === 'modal_inside') return null;
+      if (hit.type === 'header_back') return 'header_back';
+      if (hit.type === 'filter_btn') return 'filter_btn';
+      if (hit.type === 'filter_option') return `filter_opt:${hit.filterIcon}`;
+      if (hit.type === 'modal_close') return 'modal_close';
+      if (hit.type === 'modal_like') return 'modal_like';
+      if (hit.type === 'music_play') return `music_play:${hit.musicKey}`;
+      if (hit.type === 'feed_like') return `card_like:${hit.cardIndex}`;
+      if (hit.type === 'feed_card') return `card:${hit.cardIndex}`;
+      return null;
+    }
+
+    let pointerActive = false;
+    let pointerId = null;
+    let downClientX = 0;
+    let downClientY = 0;
+    let lastClientY = 0;
+    let lastMoveTime = 0;
+    let didDragScroll = false;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const pt = canvasPointFromEvent(e);
+      const hit = findHit(pt);
+      const key = hitToKey(hit);
+      anim.pressKey = key;
+      pointerActive = true;
+      pointerId = e.pointerId;
+      downClientX = e.clientX;
+      downClientY = e.clientY;
+      lastClientY = e.clientY;
+      lastMoveTime = performance.now();
+      didDragScroll = false;
+      anim.scrollVel = 0;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {}
+      scheduleRender();
     });
 
-    canvas.addEventListener('click', (e) => {
+    canvas.addEventListener('pointermove', (e) => {
       const pt = canvasPointFromEvent(e);
-      const hit = hitRegions.find(
-        (h) => pt.x >= h.rect.x && pt.x <= h.rect.x + h.rect.w && pt.y >= h.rect.y && pt.y <= h.rect.y + h.rect.h
-      );
-      if (!hit || hit.type === 'modal_inside') return;
+      if (pointerActive && state.mode === 'feed') {
+        const totalMove = Math.hypot(e.clientX - downClientX, e.clientY - downClientY);
+        if (!didDragScroll && totalMove > 7) {
+          didDragScroll = true;
+          anim.isDraggingFeed = true;
+          anim.pressKey = null;
+          anim.filterMenuOpen = false;
+          canvas.style.cursor = 'grabbing';
+        }
+        if (didDragScroll) {
+          const rect = canvas.getBoundingClientRect();
+          const logicalPerCssPx = 1080 / Math.max(1, rect.height);
+          const dyCss = e.clientY - lastClientY;
+          let dyLogical = -dyCss * logicalPerCssPx;
+          // Rubber-band resistance when dragging past top/bottom limits
+          if (anim.scrollY < 0 || anim.scrollY > anim.maxScrollY) {
+            dyLogical *= 0.35;
+          }
+          anim.scrollY = Math.max(-110, Math.min(anim.maxScrollY + 110, anim.scrollY + dyLogical));
+          anim.targetScrollY = anim.scrollY;
+          const now = performance.now();
+          const dtMove = Math.max(4, now - lastMoveTime);
+          anim.scrollVel = (dyLogical / dtMove) * 16.67;
+          lastClientY = e.clientY;
+          lastMoveTime = now;
+          scheduleRender();
+          return;
+        }
+      }
 
-      if (hit.type === 'modal_like') {
+      const hit = findHit(pt);
+      const nextHover = hitToKey(hit);
+      if (anim.hoverKey !== nextHover) {
+        anim.hoverKey = nextHover;
+        scheduleRender();
+      }
+      canvas.style.cursor = nextHover ? 'pointer' : state.mode === 'feed' ? 'grab' : 'default';
+    });
+
+    function finishPointer(e, isCancel) {
+      if (!pointerActive) return;
+      const wasDrag = didDragScroll;
+      pointerActive = false;
+      didDragScroll = false;
+      anim.isDraggingFeed = false;
+      anim.pressKey = null;
+      try {
+        if (pointerId !== null) canvas.releasePointerCapture(pointerId);
+      } catch {}
+      pointerId = null;
+
+      if (wasDrag) {
+        // Snap target back into valid bounds while letting momentum carry smoothly
+        anim.targetScrollY = Math.max(0, Math.min(anim.maxScrollY, anim.scrollY));
+        canvas.style.cursor = state.mode === 'feed' ? 'grab' : 'default';
+        scheduleRender();
+        return;
+      }
+
+      if (isCancel) {
+        scheduleRender();
+        return;
+      }
+
+      // Handle crisp button / card clicks
+      const pt = canvasPointFromEvent(e);
+      const hit = findHit(pt);
+      if (!hit || hit.type === 'modal_inside') {
+        if (anim.filterMenuOpen) {
+          anim.filterMenuOpen = false;
+          scheduleRender();
+        }
+        return;
+      }
+
+      if (hit.type === 'filter_btn') {
+        anim.filterPopMs = performance.now();
+        anim.filterMenuOpen = !anim.filterMenuOpen;
+        scheduleRender();
+      } else if (hit.type === 'filter_option') {
+        state.filterIcon = hit.filterIcon;
+        state.filterLabel = hit.filterLabel;
+        selectFilterIcon.value = hit.filterIcon;
+        inputFilterLabel.value = hit.filterLabel;
+        anim.filterPopMs = performance.now();
+        anim.filterMenuOpen = false;
+        scheduleRender();
+        showToast(`已切换筛选：${hit.filterLabel}`);
+      } else if (hit.type === 'header_back') {
+        anim.headerPressMs = performance.now();
+        anim.filterMenuOpen = false;
+        if (state.mode === 'full_modal') {
+          triggerModalClose();
+        } else {
+          replayEntrance();
+        }
+      } else if (hit.type === 'music_play') {
+        const k = hit.musicKey || 'modal';
+        anim.musicPlaying[k] = !anim.musicPlaying[k];
+        anim.musicPlayPulseMs[k] = performance.now();
+        scheduleRender();
+      } else if (hit.type === 'modal_like') {
         state.post.liked = !state.post.liked;
         toggleLiked.checked = state.post.liked;
-        scheduleRender();
+        triggerLikePulse('modal', state.post.liked);
       } else if (hit.type === 'modal_close') {
-        state.mode = 'feed';
-        syncFormFromState();
+        triggerModalClose();
       } else if (hit.type === 'feed_like') {
+        anim.filterMenuOpen = false;
         const card = state.feedCards[hit.cardIndex];
         if (!card) return;
         if (card.isMainMirror) {
           state.post.liked = !state.post.liked;
           toggleLiked.checked = state.post.liked;
+          triggerLikePulse('modal', state.post.liked);
         } else {
           card.liked = !card.liked;
           renderFeedCardEditorList();
+          triggerLikePulse(`card:${hit.cardIndex}`, card.liked);
         }
-        scheduleRender();
       } else if (hit.type === 'feed_card') {
+        if (anim.filterMenuOpen) {
+          anim.filterMenuOpen = false;
+          scheduleRender();
+          return;
+        }
         loadCardIntoMainPost(hit.cardIndex);
+        triggerModalOpen(hit.rect);
+      }
+    }
+
+    canvas.addEventListener('pointerup', (e) => finishPointer(e, false));
+    canvas.addEventListener('pointercancel', (e) => finishPointer(e, true));
+    canvas.addEventListener('pointerleave', () => {
+      if (!pointerActive && anim.hoverKey !== null) {
+        anim.hoverKey = null;
+        scheduleRender();
       }
     });
 
@@ -1712,9 +2126,10 @@
       (e) => {
         if (state.mode !== 'feed') return;
         e.preventDefault();
-        state.feedScrollY = Math.max(0, Math.min(900, (state.feedScrollY || 0) + e.deltaY * 0.5));
-        rangeFeedScroll.value = Math.round(state.feedScrollY);
-        valFeedScroll.textContent = `${Math.round(state.feedScrollY)}px`;
+        anim.filterMenuOpen = false;
+        const impulse = e.deltaY * 0.72;
+        anim.scrollVel = 0;
+        anim.targetScrollY = Math.max(-45, Math.min(anim.maxScrollY + 45, anim.targetScrollY + impulse));
         scheduleRender();
       },
       { passive: false }

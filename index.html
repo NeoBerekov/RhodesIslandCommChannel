@@ -65,9 +65,13 @@
         <canvas id="previewCanvas" width="2412" height="1080"></canvas>
       </div>
       <div class="stage-footer">
-        <span class="stage-badge" id="resBadge">2412 × 1080 · 全屏详情截图</span>
+        <div class="stage-footer-left">
+          <span class="stage-badge" id="resBadge">2412 × 1080 · 全屏详情截图</span>
+          <button type="button" class="stage-pill-btn active" id="btnToggleMotion" title="开关背景 3D 动效与交互动画">动效: 开</button>
+          <button type="button" class="stage-pill-btn" id="btnReplayEntrance" title="重播原版 3D 镜头推拉入场动效">重播入场</button>
+        </div>
         <span class="stage-tip" id="stageTip">
-          提示：支持拖拽图片到画布或按 Ctrl+V 粘贴配图 · 点击画面中的「点赞」可实时切换状态
+          提示：滚轮/拖拽可惯性滑动动态流 · 点击点赞、筛选球、返回条、播放键均有原版交互动效
         </span>
       </div>
     </section>

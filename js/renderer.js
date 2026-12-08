@@ -96,31 +96,123 @@
     ctx.restore();
   }
 
+  // Official easing & keyframe animation helpers (matching cached CSS/JS timings)
+  function easeOutExpo(t) {
+    return t >= 1 ? 1 : 1 - Math.pow(2, -10 * Math.max(0, t));
+  }
+
+  function easeOutBack(t) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    const x = Math.max(0, Math.min(1, t)) - 1;
+    return 1 + c3 * x * x * x + c1 * x * x;
+  }
+
+  function easeInOutQuad(t) {
+    const x = Math.max(0, Math.min(1, t));
+    return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  }
+
+  // Exact official BAUv17 Like-button bounce keyframes (0%:1, 18%:0.85, 55%:1.18, 78%:0.96, 100%:1)
+  function evalLikeBounceScale(t) {
+    const x = Math.max(0, Math.min(1, t));
+    if (x < 0.18) {
+      const k = x / 0.18;
+      return 1 - 0.15 * (k * k);
+    }
+    if (x < 0.55) {
+      const k = (x - 0.18) / 0.37;
+      return 0.85 + 0.33 * (1 - Math.pow(1 - k, 3));
+    }
+    if (x < 0.78) {
+      const k = (x - 0.55) / 0.23;
+      return 1.18 - 0.22 * easeInOutQuad(k);
+    }
+    const k = (x - 0.78) / 0.22;
+    return 0.96 + 0.04 * (1 - Math.pow(1 - k, 2));
+  }
+
+  // Exact official pUEIEd Unlike press bounce (0%:1, 45%:0.88, 100%:1)
+  function evalUnlikeScale(t) {
+    const x = Math.max(0, Math.min(1, t));
+    if (x < 0.45) return 1 - 0.12 * easeInOutQuad(x / 0.45);
+    return 0.88 + 0.12 * easeInOutQuad((x - 0.45) / 0.55);
+  }
+
+  // Spring pop for circular / pill buttons on click
+  function evalButtonPopScale(now, startMs, dur = 320) {
+    if (!startMs || now < startMs) return 1;
+    const t = (now - startMs) / dur;
+    if (t >= 1) return 1;
+    if (t < 0.28) return 1 - 0.09 * (t / 0.28);
+    if (t < 0.68) return 0.91 + 0.15 * easeInOutQuad((t - 0.28) / 0.40);
+    return 1.06 - 0.06 * easeInOutQuad((t - 0.68) / 0.32);
+  }
+
   /**
-   * Procedural circular play button (pure vector).
+   * Procedural circular play button (pure vector) with hover/press/pop & animated 3-bar equalizer.
    */
-  function drawPlayButton(ctx, cx, cy, diam) {
+  function drawPlayButton(ctx, cx, cy, diam, playAnim) {
+    const isPlaying = Boolean(playAnim && playAnim.isPlaying);
+    const isHover = Boolean(playAnim && playAnim.isHover);
+    const isPress = Boolean(playAnim && playAnim.isPress);
+    const now = playAnim ? playAnim.now || 0 : 0;
+    const popScale = playAnim ? evalButtonPopScale(now, playAnim.pulseMs || 0, 320) : 1;
+    const scale = popScale * (isPress ? 0.90 : isHover ? 1.08 : 1.0);
+
     ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
     const r = diam / 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(195, 198, 204, 0.92)';
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    if (isPlaying) {
+      ctx.shadowColor = 'rgba(40, 221, 214, 0.45)';
+      ctx.shadowBlur = r * 0.6;
+      ctx.fillStyle = CYAN;
+    } else {
+      ctx.fillStyle = isHover ? 'rgba(216, 220, 226, 0.98)' : 'rgba(195, 198, 204, 0.92)';
+    }
     ctx.fill();
+    ctx.shadowColor = 'transparent';
 
-    // Rounded play triangle
-    const tr = r * 0.44;
-    ctx.beginPath();
-    ctx.moveTo(cx - tr * 0.58, cy - tr * 0.9);
-    ctx.lineTo(cx + tr * 1.02, cy);
-    ctx.lineTo(cx - tr * 0.58, cy + tr * 0.9);
-    ctx.closePath();
-    ctx.fillStyle = '#111315';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = r * 0.14;
-    ctx.strokeStyle = '#111315';
-    ctx.stroke();
-    ctx.fill();
+    if (isPlaying) {
+      // Animated 3-bar equalizer matching official CSS keyframes (ih8u17 / t05VhW / rIcPRY)
+      const tSec = now * 0.001;
+      const barW = r * 0.21;
+      const barGap = r * 0.14;
+      const maxH = r * 0.88;
+      const h0 = 0.28 + 0.68 * (0.5 + 0.5 * Math.sin(tSec * 7.2 + 0.4));
+      const h1 = 0.22 + 0.76 * (0.5 + 0.5 * Math.sin(tSec * 9.1 + 2.1));
+      const h2 = 0.30 + 0.66 * (0.5 + 0.5 * Math.sin(tSec * 6.4 + 4.3));
+      const heights = [h0, h1, h2];
+      ctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 3; i++) {
+        const bh = Math.max(barW, maxH * heights[i]);
+        const bx = (i - 1) * (barW + barGap) - barW / 2;
+        const by = maxH * 0.48 - bh;
+        roundRectPath(ctx, bx, by, barW, bh, barW / 2);
+        ctx.fill();
+      }
+    } else {
+      // Rounded play triangle
+      const tr = r * 0.44;
+      ctx.beginPath();
+      ctx.moveTo(-tr * 0.58, -tr * 0.9);
+      ctx.lineTo(tr * 1.02, 0);
+      ctx.lineTo(-tr * 0.58, tr * 0.9);
+      ctx.closePath();
+      ctx.fillStyle = '#111315';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = r * 0.14;
+      ctx.strokeStyle = '#111315';
+      ctx.stroke();
+      ctx.fill();
+    }
     ctx.restore();
+
+    return { x: cx - diam / 2, y: cy - diam / 2, w: diam, h: diam };
   }
 
   /**
@@ -146,9 +238,10 @@
     ctx.stroke();
   }
 
-  // Cached procedural 3D background offscreen canvas (re-rendered only when W, H, or includeDecor changes)
+  // Cached procedural 3D background offscreen canvas (re-rendered on resize or throttled 30fps live motion)
   let cachedBgCanvas = null;
   let cachedBgKey = '';
+  let cachedBgLastRenderMs = 0;
 
   /**
    * Pure procedural Source-Code-Pro-Regular-proportioned monospace 2D polygon outlines
@@ -299,7 +392,7 @@
    * Built with 100% pure Canvas 2D software 3D perspective projection matching the official
    * camera (fov 37°, pos (4, -1.3, 20) -> lookAt (0, 0, 0)) and 4-octave terrain heightfield.
    */
-  function renderProcedural3DBgToCanvas(targetCanvas, W, H, S, includeDecor) {
+  function renderProcedural3DBgToCanvas(targetCanvas, W, H, S, includeDecor, bgAnim) {
     targetCanvas.width = W;
     targetCanvas.height = H;
     const ctx = targetCanvas.getContext('2d');
@@ -308,8 +401,31 @@
     ctx.fillStyle = '#C5C5C5';
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Exact 3D Perspective Camera: fov=37°, pos=(4, -1.3, 20), lookAt=(0, 0, 0)
-    const camX = 4.0, camY = -1.3, camZ = 20.0;
+    // 2. Exact 3D Perspective Camera: fov=37°, base pos=(4, -1.3, 20), lookAt=(0, 0, 0)
+    //    + Official 2200ms easeOutQuart entrance swoop & 31s/23s living ambient drift!
+    const bgTimeMs = bgAnim ? bgAnim.bgTimeMs || 0 : 0;
+    const entranceT = bgAnim && typeof bgAnim.entranceT === 'number' ? Math.max(0, Math.min(1, bgAnim.entranceT)) : 1;
+    const isLiveMotion = Boolean(bgAnim && bgAnim.isLive && !bgAnim.isExport);
+
+    let baseCamX = 4.0, baseCamY = -1.3, baseCamZ = 20.0;
+    if (entranceT < 1) {
+      const l = Math.pow(1 - entranceT, 4);
+      const yaw = -0.35 * l;
+      const zoom = 1 + 0.9 * l;
+      const lift = 7.0 * l;
+      const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+      const nx = (baseCamX * cyw + baseCamZ * syw) * zoom;
+      const ny = baseCamY * zoom + lift;
+      const nz = (-baseCamX * syw + baseCamZ * cyw) * zoom;
+      baseCamX = nx; baseCamY = ny; baseCamZ = nz;
+    }
+
+    const ambientX = bgAnim && bgAnim.motionEnabled ? 0.45 * Math.sin((bgTimeMs / 31000) * Math.PI * 2) : 0;
+    const ambientY = bgAnim && bgAnim.motionEnabled ? 1.00 * Math.sin((bgTimeMs / 23000) * Math.PI * 2) : 0;
+    const camX = baseCamX + ambientX;
+    const camY = baseCamY + ambientY;
+    const camZ = baseCamZ;
+
     const camLen = Math.hypot(camX, camY, camZ);
     const fwdX = -camX / camLen, fwdY = -camY / camLen, fwdZ = -camZ / camLen;
     // right = normalize(cross(fwd, (0,1,0))) = normalize((-fwdZ, 0, fwdX))
@@ -392,10 +508,10 @@
       ];
     }
 
-    // 3. Organic 4-Octave Undulating 3D Quad-Wireframe Terrain (official 114x41 grid)
+    // 3. Organic 4-Octave Undulating 3D Quad-Wireframe Terrain (official 114x41 static / 82x30 smooth live)
     ctx.save();
-    const gridX = includeDecor ? 114 : 68;
-    const gridZ = includeDecor ? 41 : 28;
+    const gridX = includeDecor ? (isLiveMotion ? 82 : 114) : 68;
+    const gridZ = includeDecor ? (isLiveMotion ? 30 : 41) : 28;
     const cellW = 5.2;
     const cellD = 2.9;
     const halfGridZ = (gridZ * cellD) * 0.5;
@@ -745,10 +861,12 @@
 
     if (!includeDecor) return;
 
-    // 6. Decorative orbiting circles + ">:D" motif on lower right (pure vector)
+    // 6. Decorative orbiting circles + ">:D" motif on lower right (with official -40/+20 parallax)
     ctx.save();
-    const ox = W * 0.5 + 310 * S;
-    const oy = H * 0.69;
+    const orbitPx = -40 * ambientX * S;
+    const orbitPy = 20 * ambientY * S;
+    const ox = W * 0.5 + 310 * S + orbitPx;
+    const oy = H * 0.69 + orbitPy;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
     ctx.lineWidth = 3.0 * S;
     ctx.beginPath();
@@ -772,8 +890,9 @@
     ctx.fillText('>:D', ox + 315 * S, oy - 18 * S);
     ctx.restore();
 
-    // 7. Upper-left procedural bifurcated star divider
+    // 7. Upper-left procedural bifurcated star divider (with official -24/+12 parallax)
     ctx.save();
+    ctx.translate(-24 * ambientX * S, 12 * ambientY * S);
     const starLineY = 194 * S;
     const xStart = 0;
     const xFork = 240 * S;
@@ -833,36 +952,72 @@
     ctx.restore();
   }
 
-  function drawProceduralWireframeBg(ctx, W, H, S, includeDecor = false) {
-    const key = `${W}x${H}_${S.toFixed(3)}_${includeDecor ? 1 : 0}`;
-    if (!cachedBgCanvas || cachedBgKey !== key) {
+  function drawProceduralWireframeBg(ctx, W, H, S, includeDecor = false, anim = null) {
+    const isExport = Boolean(anim && anim.isExport);
+    const motionOn = Boolean(anim && anim.motionEnabled && !isExport);
+    const entranceT = anim && anim.entranceStartMs && !isExport
+      ? Math.min(1, Math.max(0, ((anim.now || 0) - anim.entranceStartMs) / 2200))
+      : 1;
+    const isLive = motionOn || entranceT < 1;
+    const baseKey = `${W}x${H}_${S.toFixed(3)}_${includeDecor ? 1 : 0}_${isExport ? 'exp' : 'view'}`;
+
+    const now = anim ? anim.now || 0 : 0;
+    const needRedraw =
+      !cachedBgCanvas ||
+      cachedBgKey !== baseKey ||
+      isExport ||
+      (isLive && now - cachedBgLastRenderMs >= 32);
+
+    if (needRedraw) {
       if (!cachedBgCanvas) cachedBgCanvas = document.createElement('canvas');
-      renderProcedural3DBgToCanvas(cachedBgCanvas, W, H, S, includeDecor);
-      cachedBgKey = key;
+      renderProcedural3DBgToCanvas(cachedBgCanvas, W, H, S, includeDecor, {
+        bgTimeMs: anim ? anim.bgTimeMs || 0 : 0,
+        entranceT,
+        motionEnabled: motionOn,
+        isLive,
+        isExport,
+      });
+      cachedBgKey = baseKey;
+      cachedBgLastRenderMs = now;
     }
     ctx.drawImage(cachedBgCanvas, 0, 0);
   }
 
   /**
    * Top-left floating pill header (100% pure vector + open-source SourceCodePro-Medium).
+   * Interactive: hover lift, press squish, click spring rebound.
    */
-  function drawHeaderPill(ctx, S) {
-    ctx.save();
+  function drawHeaderPill(ctx, S, anim, hitRegions) {
     const x = 27 * S;
     const y = 14 * S;
     const w = 786 * S;
     const h = 122 * S;
     const r = h / 2;
 
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
-    ctx.shadowBlur = 18 * S;
-    ctx.shadowOffsetY = 6 * S;
+    const isExport = Boolean(anim && anim.isExport);
+    const isHover = !isExport && Boolean(anim && anim.hoverKey === 'header_back');
+    const isPress = !isExport && Boolean(anim && anim.pressKey === 'header_back');
+    const popScale = !isExport && anim ? evalButtonPopScale(anim.now || 0, anim.headerPressMs || 0, 300) : 1;
+    const scale = popScale * (isPress ? 0.965 : isHover ? 1.016 : 1.0);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+
+    ctx.save();
+    if (scale !== 1) {
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+      ctx.translate(-cx, -cy);
+    }
+
+    ctx.shadowColor = isHover ? 'rgba(0, 0, 0, 0.20)' : 'rgba(0, 0, 0, 0.14)';
+    ctx.shadowBlur = (isHover ? 24 : 18) * S;
+    ctx.shadowOffsetY = (isPress ? 3 : isHover ? 8 : 6) * S;
     roundRectPath(ctx, x, y, w, h, r);
-    ctx.fillStyle = '#EAECEF';
+    ctx.fillStyle = isHover ? '#F3F5F8' : '#EAECEF';
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
-    const ax = x + 46 * S;
+    const ax = x + (isHover ? 40 : 46) * S;
     const ay = y + h / 2;
     ctx.strokeStyle = '#121315';
     ctx.lineWidth = 4.4 * S;
@@ -889,17 +1044,107 @@
     ctx.fillText('Rhodes Island', x + 354 * S, y + 55 * S);
     ctx.fillText('Communication Channel.', x + 354 * S, y + 91 * S);
     ctx.restore();
+
+    if (hitRegions) {
+      hitRegions.push({ type: 'header_back', rect: { x, y, w, h } });
+    }
   }
 
   /**
-   * Bottom-left procedural 3D sphere cluster filter widget + floating pill badge.
+   * Bottom-left procedural 3D sphere cluster filter widget + floating pill badge
+   * + official frosted glass vertical capsule dropdown menu when clicked.
    */
-  function drawFilterWidget(ctx, H, S, filterIcon, label) {
-    ctx.save();
+  function drawFilterWidget(ctx, H, S, filterIcon, label, anim, hitRegions) {
     const cx = 152 * S;
     const cy = H * 0.832;
     const r = 29 * S;
     const gap = 61 * S;
+
+    const isExport = Boolean(anim && anim.isExport);
+    const isHover = !isExport && Boolean(anim && anim.hoverKey === 'filter_btn');
+    const isPress = !isExport && Boolean(anim && anim.pressKey === 'filter_btn');
+    const popScale = !isExport && anim ? evalButtonPopScale(anim.now || 0, anim.filterPopMs || 0, 340) : 1;
+    const widgetScale = popScale * (isPress ? 0.91 : isHover ? 1.05 : 1.0);
+
+    // Draw frosted vertical popover menu above the filter widget when open/animating
+    const menuP = !isExport && anim ? Math.max(0, Math.min(1, anim.filterMenuProgress || 0)) : 0;
+    if (menuP > 0.01) {
+      const eased = easeOutExpo(menuP);
+      const opts = [
+        { key: 'all', label: '全部' },
+        { key: 'favorites', label: '我的赞' },
+        { key: 'hashtag', label: '标签' },
+      ];
+      const menuW = 148 * S;
+      const itemH = 68 * S;
+      const padV = 18 * S;
+      const menuH = padV * 2 + opts.length * itemH;
+      const menuX = cx - menuW * 0.48;
+      const targetBottomY = cy - 92 * S;
+      const slideY = (1 - eased) * 28 * S;
+      const menuY = targetBottomY - menuH + slideY;
+
+      ctx.save();
+      ctx.globalAlpha = eased;
+      ctx.translate(menuX + menuW / 2, targetBottomY);
+      ctx.scale(0.92 + 0.08 * eased, 0.86 + 0.14 * eased);
+      ctx.translate(-(menuX + menuW / 2), -targetBottomY);
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+      ctx.shadowBlur = 24 * S;
+      ctx.shadowOffsetY = 8 * S;
+      roundRectPath(ctx, menuX, menuY, menuW, menuH, 36 * S);
+      ctx.fillStyle = 'rgba(246, 248, 250, 0.88)';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 2 * S;
+      ctx.stroke();
+
+      opts.forEach((opt, i) => {
+        const iy = menuY + padV + i * itemH;
+        const ix = menuX + 12 * S;
+        const iw = menuW - 24 * S;
+        const ih = itemH - 8 * S;
+        const isActive = filterIcon === opt.key;
+        const optHover = anim && anim.hoverKey === `filter_opt:${opt.key}`;
+
+        if (isActive || optHover) {
+          roundRectPath(ctx, ix, iy + 4 * S, iw, ih, ih / 2);
+          ctx.fillStyle = isActive ? CYAN : 'rgba(40, 221, 214, 0.18)';
+          ctx.fill();
+        }
+
+        // Mini dot indicator
+        ctx.beginPath();
+        ctx.arc(ix + 22 * S, iy + 4 * S + ih / 2, 5.5 * S, 0, Math.PI * 2);
+        ctx.fillStyle = isActive ? '#FFFFFF' : opt.key === 'favorites' ? CYAN_TEXT : '#5C6168';
+        ctx.fill();
+
+        ctx.font = `${isActive ? 700 : 500} ${Math.round(23 * S)}px ${FONT_SANS}`;
+        ctx.fillStyle = isActive ? '#FFFFFF' : '#23262A';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(opt.label, ix + 36 * S, iy + 4 * S + ih / 2 + 1 * S);
+
+        if (hitRegions && menuP > 0.35) {
+          hitRegions.push({
+            type: 'filter_option',
+            filterIcon: opt.key,
+            filterLabel: opt.label,
+            rect: { x: ix, y: iy + 4 * S, w: iw, h: ih },
+          });
+        }
+      });
+      ctx.restore();
+    }
+
+    ctx.save();
+    if (widgetScale !== 1) {
+      ctx.translate(cx, cy);
+      ctx.scale(widgetScale, widgetScale);
+      ctx.translate(-cx, -cy);
+    }
 
     // 3D matte charcoal outer brackets (   ) with crisp flat butt ends & extruded bevel shadow
     function drawMatteBracket(arcCx, arcCy, arcR, a0, a1) {
@@ -1051,6 +1296,13 @@
       ctx.fillText(tagText, pillX + pillW / 2, pillY + pillH / 2 + 1 * S);
     }
     ctx.restore();
+
+    if (hitRegions) {
+      hitRegions.push({
+        type: 'filter_btn',
+        rect: { x: cx - 84 * S, y: cy - 82 * S, w: 205 * S, h: 164 * S },
+      });
+    }
   }
 
   /**
@@ -1299,7 +1551,8 @@
   /**
    * Procedural Music Post Cover ("Music." type — zero official image assets).
    */
-  function drawMusicCoverArtwork(ctx, post, x, y, w, h, radius, S, isCompactCard, topOffset = 0) {
+  function drawMusicCoverArtwork(ctx, post, x, y, w, h, radius, S, isCompactCard, topOffset = 0, playAnim = null) {
+    let playHitBox = null;
     ctx.save();
     roundRectPath(ctx, x, y, w, h, radius);
     ctx.clip();
@@ -1386,7 +1639,7 @@
       ctx.font = `500 ${Math.round(20 * S)}px ${FONT_SANS}`;
       ctx.fillText(post.musicArtist || '艺术家 / 厂牌', infoX, covY + 52 * S, infoW);
 
-      drawPlayButton(ctx, infoX + 27 * S, covY + covSize - 30 * S, 54 * S);
+      playHitBox = drawPlayButton(ctx, infoX + 27 * S, covY + covSize - 30 * S, 54 * S, playAnim);
     } else {
       const covSize = Math.min(w * 0.68, h * 0.56);
       const covX = x + (w - covSize) / 2;
@@ -1407,16 +1660,18 @@
       const barW = w * 0.72;
       const barX = x + (w - barW) / 2;
       const barY = titleY + 86 * S;
+      const prog = playAnim && typeof playAnim.progress === 'number' ? playAnim.progress : 0.34;
       roundRectPath(ctx, barX, barY, barW, 5 * S, 3 * S);
       ctx.fillStyle = 'rgba(30, 34, 40, 0.16)';
       ctx.fill();
-      roundRectPath(ctx, barX, barY, barW * 0.34, 5 * S, 3 * S);
+      roundRectPath(ctx, barX, barY, barW * Math.max(0.02, Math.min(1, prog)), 5 * S, 3 * S);
       ctx.fillStyle = CYAN;
       ctx.fill();
 
-      drawPlayButton(ctx, x + w / 2, barY + 54 * S, 64 * S);
+      playHitBox = drawPlayButton(ctx, x + w / 2, barY + 54 * S, 64 * S, playAnim);
     }
     ctx.restore();
+    return playHitBox;
   }
 
   /**
@@ -1494,7 +1749,7 @@
   /**
    * Draw Like Row in either "text" mode (names + optional mini avatars) or "avatars" mode (Like + "点赞" + overlapping avatar stack).
    */
-  function drawLikeRow(ctx, state, x, cy, circleDiam, isModal, maxW, S) {
+  function drawLikeRow(ctx, state, x, cy, circleDiam, isModal, maxW, S, likeAnim = null) {
     ctx.save();
     const r = circleDiam / 2;
     const cx = x + r;
@@ -1504,24 +1759,71 @@
     const isAvatarOnly = state.likeDisplayMode === 'avatars';
     const fontSize = Math.round((isModal ? 28 : 25) * S);
 
-    // Main circular ribbon like badge
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    // Evaluate official Like click keyframes (BAUv17 + RvA6GH + vVD6xT / pUEIEd)
+    let btnScale = 1;
+    let fillExpand = 1;
+    let ribbonRot = 0;
+    let rippleT = -1;
+    if (likeAnim && !likeAnim.isExport) {
+      const hoverScale = likeAnim.isPress ? 0.88 : likeAnim.isHover ? 1.07 : 1.0;
+      btnScale *= hoverScale;
+      if (likeAnim.pulse && likeAnim.now >= likeAnim.pulse.startMs) {
+        const dt = likeAnim.now - likeAnim.pulse.startMs;
+        if (likeAnim.pulse.liked) {
+          if (dt < 440) {
+            btnScale *= evalLikeBounceScale(dt / 440);
+            fillExpand = dt < 34 ? 0.1 : Math.min(1, easeOutExpo((dt - 34) / 160));
+            const rotP = Math.min(1, dt / 260);
+            ribbonRot = (-18 * Math.PI / 180) * (1 - easeOutBack(rotP));
+            rippleT = Math.min(1, dt / 420);
+          }
+        } else if (dt < 240) {
+          btnScale *= evalUnlikeScale(dt / 240);
+        }
+      }
+    }
+
+    // Expanding subtle cyan ripple ring on like pop
+    if (rippleT >= 0 && rippleT < 1) {
+      ctx.save();
+      const ripR = r * (1.0 + rippleT * 0.62);
+      ctx.beginPath();
+      ctx.arc(cx, cy, ripR, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(40, 221, 214, ${(0.52 * (1 - rippleT)).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.5, 3.2 * S * (1 - rippleT * 0.5));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Main circular ribbon like badge (with bounce scale & ribbon twist)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(btnScale, btnScale);
     if (isDoctorLiked) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * fillExpand, 0, Math.PI * 2);
       ctx.fillStyle = CYAN;
       ctx.fill();
-      drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.56, '#FFFFFF');
+      ctx.save();
+      ctx.rotate(ribbonRot);
+      drawRibbonIcon(ctx, 0, circleDiam * 0.02, circleDiam * 0.56, '#FFFFFF');
+      ctx.restore();
     } else if (hasLikes && !isAvatarOnly) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fillStyle = '#8C929A';
       ctx.fill();
-      drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.56, '#FFFFFF');
+      drawRibbonIcon(ctx, 0, circleDiam * 0.02, circleDiam * 0.56, '#FFFFFF');
     } else {
       const strokeCol = isAvatarOnly ? '#8A8E94' : '#6D7177';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = Math.max(2.2, 3.2 * S);
       ctx.stroke();
-      drawRibbonIcon(ctx, cx, cy + circleDiam * 0.02, circleDiam * 0.52, strokeCol);
+      drawRibbonIcon(ctx, 0, circleDiam * 0.02, circleDiam * 0.52, strokeCol);
     }
+    ctx.restore();
 
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -1719,7 +2021,7 @@
   /**
    * Draw Detail Modal right column (Author + Caption + Custom Likes + Custom Comments).
    */
-  function drawModalRightColumn(ctx, state, x, y, maxW, maxH, avatarImg, S, hitRegions) {
+  function drawModalRightColumn(ctx, state, x, y, maxW, maxH, avatarImg, S, hitRegions, anim) {
     const post = state.post;
     let curY = y;
 
@@ -1743,9 +2045,18 @@
     const bodyH = drawRichTextLines(ctx, bodyLines, x + 4 * S, curY, bodyFontSize, bodyLineH, '#16181A');
     curY += Math.max(bodyH, bodyLineH) + 32 * S;
 
-    // 3. Like Row (Doctor + Custom Likers with optional avatars)
+    // 3. Like Row (Doctor + Custom Likers with optional avatars & click bounce animation)
     const likeDiam = 62 * S;
-    const likeHit = drawLikeRow(ctx, state, x + 4 * S, curY + likeDiam / 2, likeDiam, true, maxW, S);
+    const likeAnim = anim
+      ? {
+          now: anim.now || 0,
+          isExport: Boolean(anim.isExport),
+          isHover: anim.hoverKey === 'modal_like',
+          isPress: anim.pressKey === 'modal_like',
+          pulse: anim.likePulses ? anim.likePulses.modal : null,
+        }
+      : null;
+    const likeHit = drawLikeRow(ctx, state, x + 4 * S, curY + likeDiam / 2, likeDiam, true, maxW, S, likeAnim);
     hitRegions.push({ type: 'modal_like', rect: likeHit });
     curY += likeDiam + 28 * S;
 
@@ -1803,7 +2114,7 @@
   /**
    * Mode 1: Pure Floating Detail Modal ("纯净动态弹窗").
    */
-  function drawCleanModal(ctx, state, modalX, modalY, modalW, modalH, S, hitRegions) {
+  function drawCleanModal(ctx, state, modalX, modalY, modalW, modalH, S, hitRegions, anim = null) {
     const post = state.post;
     const ptype = post.postType || 'pic';
     const radius = 20 * S;
@@ -1832,28 +2143,38 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(post.windowTitle || defaultWinTitle, modalX + 20 * S, modalY + titleBarH / 2 + 1 * S);
 
-    // Close button
+    // Close button (interactive hover scale + subtle X rotation + press squish)
     const closeR = 19.5 * S;
     const closeCX = modalX + modalW - 28 * S;
     const closeCY = modalY + titleBarH / 2;
+    const isExp = Boolean(anim && anim.isExport);
+    const closeHover = !isExp && Boolean(anim && anim.hoverKey === 'modal_close');
+    const closePress = !isExp && Boolean(anim && anim.pressKey === 'modal_close');
+    const closeScale = closePress ? 0.86 : closeHover ? 1.12 : 1.0;
+
+    ctx.save();
+    ctx.translate(closeCX, closeCY);
+    ctx.scale(closeScale, closeScale);
     ctx.beginPath();
-    ctx.arc(closeCX, closeCY, closeR, 0, Math.PI * 2);
-    ctx.fillStyle = CYAN;
+    ctx.arc(0, 0, closeR, 0, Math.PI * 2);
+    ctx.fillStyle = closeHover ? '#36EAE3' : CYAN;
     ctx.fill();
+    if (closeHover) ctx.rotate((14 * Math.PI) / 180);
     const xr = 8.5 * S;
     ctx.strokeStyle = '#111214';
     ctx.lineWidth = 2.8 * S;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(closeCX - xr, closeCY - xr);
-    ctx.lineTo(closeCX + xr, closeCY + xr);
-    ctx.moveTo(closeCX + xr, closeCY - xr);
-    ctx.lineTo(closeCX - xr, closeCY + xr);
+    ctx.moveTo(-xr, -xr);
+    ctx.lineTo(xr, xr);
+    ctx.moveTo(xr, -xr);
+    ctx.lineTo(-xr, xr);
     ctx.stroke();
+    ctx.restore();
 
     hitRegions.push({
       type: 'modal_close',
-      rect: { x: closeCX - closeR, y: closeCY - closeR, w: closeR * 2, h: closeR * 2 },
+      rect: { x: closeCX - closeR * 1.15, y: closeCY - closeR * 1.15, w: closeR * 2.3, h: closeR * 2.3 },
     });
 
     // Frosted Blurred Backdrop
@@ -1921,7 +2242,18 @@
       if (ptype === 'text') {
         drawTextCoverArtwork(ctx, post, photoX, photoY, photoW, photoH, 20 * S, S);
       } else if (ptype === 'music') {
-        drawMusicCoverArtwork(ctx, post, photoX, photoY, photoW, photoH, 20 * S, S, false);
+        const playAnim = anim && !anim.isExport
+          ? {
+              now: anim.now || 0,
+              isPlaying: Boolean(anim.musicPlaying && anim.musicPlaying.modal),
+              isHover: anim.hoverKey === 'music_play:modal',
+              isPress: anim.pressKey === 'music_play:modal',
+              pulseMs: anim.musicPlayPulseMs ? anim.musicPlayPulseMs.modal || 0 : 0,
+              progress: anim.musicProgress && typeof anim.musicProgress.modal === 'number' ? anim.musicProgress.modal : 0.34,
+            }
+          : null;
+        const playHit = drawMusicCoverArtwork(ctx, post, photoX, photoY, photoW, photoH, 20 * S, S, false, 0, playAnim);
+        if (playHit) hitRegions.push({ type: 'music_play', musicKey: 'modal', rect: playHit });
       } else {
         drawClippedPhoto(ctx, getCachedImage(post.photoData), photoX, photoY, photoW, photoH, 20 * S, {
           fit: post.photoFit || 'cover',
@@ -1933,11 +2265,11 @@
 
       const rightX = Math.max(photoX + photoW + 72 * S, modalX + modalW * 0.595);
       const rightW = modalX + modalW - rightX - 54 * S;
-      drawModalRightColumn(ctx, state, rightX, bodyY + 38 * S, rightW, bodyH - 70 * S, avatarImg, S, hitRegions);
+      drawModalRightColumn(ctx, state, rightX, bodyY + 38 * S, rightW, bodyH - 70 * S, avatarImg, S, hitRegions, anim);
     } else {
       const contentW = Math.min(modalW * 0.68, 1080 * S);
       const contentX = modalX + (modalW - contentW) / 2;
-      drawModalRightColumn(ctx, state, contentX, bodyY + 56 * S, contentW, bodyH - 96 * S, avatarImg, S, hitRegions);
+      drawModalRightColumn(ctx, state, contentX, bodyY + 56 * S, contentW, bodyH - 96 * S, avatarImg, S, hitRegions, anim);
     }
 
     ctx.restore();
@@ -2023,23 +2355,37 @@
     };
   }
 
-  function drawFeedCardBox(ctx, post, likeState, opts, x, y, cardW, S) {
+  function drawFeedCardBox(ctx, post, likeState, opts, x, y, cardW, S, cardAnim = null) {
     const m = measureFeedCardBox(ctx, post, opts, cardW, S);
     const radius = Math.round(20 * S);
+    const hoverP = cardAnim && !cardAnim.isExport ? cardAnim.hoverP || 0 : 0;
+    const isPress = Boolean(cardAnim && !cardAnim.isExport && cardAnim.isPress);
+    const liftY = -6.5 * S * hoverP;
+    const cardScale = isPress ? 0.985 : 1 + 0.006 * hoverP;
+    const drawY = y + liftY;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
-    ctx.shadowBlur = 28 * S;
-    ctx.shadowOffsetY = 9 * S;
-    roundRectPath(ctx, x, y, cardW, m.cardH, radius);
+    if (cardScale !== 1) {
+      const cx = x + cardW / 2;
+      const cy = drawY + m.cardH / 2;
+      ctx.translate(cx, cy);
+      ctx.scale(cardScale, cardScale);
+      ctx.translate(-cx, -cy);
+    }
+
+    ctx.shadowColor = `rgba(0, 0, 0, ${(0.16 + 0.07 * hoverP).toFixed(3)})`;
+    ctx.shadowBlur = (28 + 14 * hoverP) * S;
+    ctx.shadowOffsetY = (9 + 6 * hoverP) * S;
+    roundRectPath(ctx, x, drawY, cardW, m.cardH, radius);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
-    roundRectPath(ctx, x, y, cardW, m.cardH, radius);
+    roundRectPath(ctx, x, drawY, cardW, m.cardH, radius);
     ctx.clip();
 
-    let curY = y;
+    let curY = drawY;
+    let playHitBox = null;
 
     if (m.hasVisualCover) {
       ctx.fillStyle = '#FFFFFF';
@@ -2053,14 +2399,27 @@
 
       const coverY = curY;
       const authorTopOffset = m.showAuthor ? Math.round(86 * S) : 0;
+      const coverZoomBoost = 1 + 0.028 * hoverP;
       if (m.ptype === 'music') {
-        drawMusicCoverArtwork(ctx, post, x, coverY, cardW, m.coverH, 0, S, true, authorTopOffset);
+        playHitBox = drawMusicCoverArtwork(
+          ctx,
+          post,
+          x,
+          coverY,
+          cardW,
+          m.coverH,
+          0,
+          S,
+          true,
+          authorTopOffset,
+          cardAnim ? cardAnim.playAnim : null
+        );
       } else if (m.ptype === 'text') {
         drawTextCoverArtwork(ctx, post, x, coverY, cardW, m.coverH, 0, S, authorTopOffset);
       } else {
         drawClippedPhoto(ctx, getCachedImage(post.photoData), x, coverY, cardW, m.coverH, 0, {
           fit: post.photoFit || 'cover',
-          zoom: post.photoZoom || 1,
+          zoom: (post.photoZoom || 1) * coverZoomBoost,
           panX: post.photoPanX || 0,
           panY: post.photoPanY || 0,
         });
@@ -2149,20 +2508,32 @@
     }
 
     const likeCenterY = curY + m.likeTopGap + m.likeDiam / 2;
-    const likeHit = drawLikeRow(ctx, likeState, x + m.padX, likeCenterY, m.likeDiam, false, cardW - m.padX * 2, S);
+    const likeHit = drawLikeRow(
+      ctx,
+      likeState,
+      x + m.padX,
+      likeCenterY,
+      m.likeDiam,
+      false,
+      cardW - m.padX * 2,
+      S,
+      cardAnim ? cardAnim.likeAnim : null
+    );
     ctx.restore();
 
     return {
       height: m.cardH,
-      hitBox: { x, y, w: cardW, h: m.cardH },
+      hitBox: { x, y: drawY, w: cardW, h: m.cardH },
       likeHitBox: likeHit,
+      playHitBox,
     };
   }
 
   /**
    * Draw the 2-column Channel Feed Wall (used in both `feed` and `full_modal` modes).
+   * Returns exact logical maxScrollY so inertial scroll & rubber-band overscroll match real content height.
    */
-  function drawFeedWall(ctx, state, W, H, S, hitRegions) {
+  function drawFeedWall(ctx, state, W, H, S, hitRegions, anim) {
     const colW = Math.min(587 * S, (W - 200 * S) / 2.18);
     const gap = Math.round(colW * 0.104);
     const totalFeedW = colW * 2 + gap;
@@ -2170,11 +2541,13 @@
 
     const cards = Array.isArray(state.feedCards) ? state.feedCards : [];
     const colX = [startX, startX + colW + gap];
-    const scrollOffset = state.mode === 'feed' ? (state.feedScrollY || 0) * S : 0;
-    const colY = [
-      (state.mode === 'feed' ? 148 * S : -260 * S) - scrollOffset,
-      (state.mode === 'feed' ? 148 * S : -180 * S) - scrollOffset,
-    ];
+    const activeScrollLogical =
+      anim && typeof anim.scrollY === 'number' && !anim.isExport ? anim.scrollY : state.feedScrollY || 0;
+    const isFeedView = state.mode === 'feed' || (anim && anim.modalTransition && anim.modalTransition.active);
+    const scrollOffset = isFeedView ? activeScrollLogical * S : 0;
+    const baseTop0 = isFeedView ? 148 * S : -260 * S;
+    const baseTop1 = isFeedView ? 148 * S : -180 * S;
+    const colY = [baseTop0 - scrollOffset, baseTop1 - scrollOffset];
     const cardGapY = 38 * S;
 
     cards.forEach((card, idx) => {
@@ -2196,6 +2569,29 @@
           };
 
       const cIdx = typeof card.column === 'number' ? card.column % 2 : colY[0] <= colY[1] ? 0 : 1;
+      const musicKey = `card:${idx}`;
+      const cardAnim = anim
+        ? {
+            isExport: Boolean(anim.isExport),
+            hoverP: state.mode === 'feed' && anim.cardHover ? anim.cardHover[idx] || 0 : 0,
+            isPress: state.mode === 'feed' && anim.pressKey === `card:${idx}`,
+            likeAnim: {
+              now: anim.now || 0,
+              isExport: Boolean(anim.isExport),
+              isHover: state.mode === 'feed' && anim.hoverKey === `card_like:${idx}`,
+              isPress: state.mode === 'feed' && anim.pressKey === `card_like:${idx}`,
+              pulse: anim.likePulses ? anim.likePulses[card.isMainMirror ? 'modal' : `card:${idx}`] : null,
+            },
+            playAnim: {
+              now: anim.now || 0,
+              isPlaying: Boolean(anim.musicPlaying && anim.musicPlaying[musicKey]),
+              isHover: state.mode === 'feed' && anim.hoverKey === `music_play:${musicKey}`,
+              isPress: state.mode === 'feed' && anim.pressKey === `music_play:${musicKey}`,
+              pulseMs: anim.musicPlayPulseMs ? anim.musicPlayPulseMs[musicKey] || 0 : 0,
+            },
+          }
+        : null;
+
       const res = drawFeedCardBox(
         ctx,
         displayPost,
@@ -2204,20 +2600,27 @@
         colX[cIdx],
         colY[cIdx],
         colW,
-        S
+        S,
+        cardAnim
       );
       if (state.mode === 'feed') {
+        if (res.playHitBox) {
+          hitRegions.push({ type: 'music_play', musicKey, rect: res.playHitBox });
+        }
         hitRegions.push({ type: 'feed_like', cardIndex: idx, rect: res.likeHitBox });
         hitRegions.push({ type: 'feed_card', cardIndex: idx, rect: res.hitBox });
       }
       colY[cIdx] += res.height + cardGapY;
     });
+
+    const bottomPx = Math.max(colY[0], colY[1]) + scrollOffset + 80 * S;
+    return Math.max(0, Math.round((bottomPx - H) / S));
   }
 
   /**
    * Mode 4: Standalone Channel Feed Card ("首页单张卡片").
    */
-  function renderStandaloneFeedCard(canvas, state, hitRegions) {
+  function renderStandaloneFeedCard(canvas, state, hitRegions, anim) {
     const S = 1.65;
     const padCanvas = Math.round(64 * S);
     const cardW = Math.round(587 * S);
@@ -2237,17 +2640,44 @@
       ctx.fillStyle = '#D8DADF';
       ctx.fillRect(0, 0, W, H);
     } else if (state.cleanBg === 'wireframe') {
-      drawProceduralWireframeBg(ctx, W, H, S * 0.72, false);
+      drawProceduralWireframeBg(ctx, W, H, S * 0.72, false, anim);
     }
 
-    const res = drawFeedCardBox(ctx, state.post, state, opts, padCanvas, padCanvas, cardW, S);
+    const cardAnim = anim
+      ? {
+          isExport: Boolean(anim.isExport),
+          hoverP: 0,
+          isPress: false,
+          likeAnim: {
+            now: anim.now || 0,
+            isExport: Boolean(anim.isExport),
+            isHover: anim.hoverKey === 'modal_like',
+            isPress: anim.pressKey === 'modal_like',
+            pulse: anim.likePulses ? anim.likePulses.modal : null,
+          },
+          playAnim: {
+            now: anim.now || 0,
+            isPlaying: Boolean(anim.musicPlaying && anim.musicPlaying.modal),
+            isHover: anim.hoverKey === 'music_play:modal',
+            isPress: anim.pressKey === 'music_play:modal',
+            pulseMs: anim.musicPlayPulseMs ? anim.musicPlayPulseMs.modal || 0 : 0,
+          },
+        }
+      : null;
+
+    const res = drawFeedCardBox(ctx, state.post, state, opts, padCanvas, padCanvas, cardW, S, cardAnim);
+    if (res.playHitBox) {
+      hitRegions.push({ type: 'music_play', musicKey: 'modal', rect: res.playHitBox });
+    }
     hitRegions.push({ type: 'modal_like', rect: res.likeHitBox });
   }
 
   /**
    * Main scene render entry point (4 modes: full_modal, feed, clean_modal, feed_card).
+   * Accepts optional live `anim` object for 3D ambient drift, entrance swoop, inertial scroll,
+   * modal transitions, and interactive button animations.
    */
-  async function renderScene(canvas, state) {
+  async function renderScene(canvas, state, anim = null) {
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
@@ -2277,10 +2707,11 @@
     await Promise.all(Array.from(srcs).map(loadImage));
 
     const hitRegions = [];
+    hitRegions.maxScrollY = 0;
     const mode = state.mode || 'full_modal';
 
     if (mode === 'feed_card') {
-      renderStandaloneFeedCard(canvas, state, hitRegions);
+      renderStandaloneFeedCard(canvas, state, hitRegions, anim);
       return hitRegions;
     }
 
@@ -2299,12 +2730,12 @@
         ctx.fillStyle = '#D8DADF';
         ctx.fillRect(0, 0, W, H);
       } else if (state.cleanBg === 'wireframe') {
-        drawProceduralWireframeBg(ctx, W, H, S, false);
+        drawProceduralWireframeBg(ctx, W, H, S, false, anim);
       }
 
       const modalW = 1720;
       const modalH = 798;
-      drawCleanModal(ctx, state, (W - modalW) / 2, (H - modalH) / 2, modalW, modalH, S, hitRegions);
+      drawCleanModal(ctx, state, (W - modalW) / 2, (H - modalH) / 2, modalW, modalH, S, hitRegions, anim);
       return hitRegions;
     }
 
@@ -2319,32 +2750,71 @@
     ctx.clearRect(0, 0, W, H);
     const S = H / 1080;
 
-    // 1. Procedural 3D Wireframe Terrain + Hollow Display Title + Starburst + Orbit + Watermarks
-    drawProceduralWireframeBg(ctx, W, H, S, true);
+    // 1. Procedural 3D Wireframe Terrain + 3D Extruded Title + Chess Rook + Parallax Decor
+    drawProceduralWireframeBg(ctx, W, H, S, true, anim);
 
     // 2. 2-Column Dynamic Feed Wall
     if (state.showBackgroundFeed !== false || mode === 'feed') {
-      drawFeedWall(ctx, state, W, H, S, hitRegions);
+      hitRegions.maxScrollY = drawFeedWall(ctx, state, W, H, S, hitRegions, anim);
     }
 
-    // 3. Top-left Floating Pill Header & Bottom-left 3D Sphere Filter Widget
-    drawHeaderPill(ctx, S);
-    drawFilterWidget(ctx, H, S, state.filterIcon || 'all', state.filterLabel || '全部');
+    // 3. Top-left Floating Pill Header & Bottom-left 3D Sphere Filter Widget (+ frosted popover menu)
+    //    Push UI hit regions at the FRONT of hitRegions when in feed mode so they take priority over cards underneath
+    const uiHits = [];
+    drawHeaderPill(ctx, S, anim, uiHits);
+    drawFilterWidget(ctx, H, S, state.filterIcon || 'all', state.filterLabel || '全部', anim, uiHits);
+    if (mode === 'feed') {
+      hitRegions.unshift(...uiHits);
+    }
 
-    // 4. Foreground Detail Modal (if full_modal)
-    if (mode === 'full_modal') {
-      const dimOpacity = typeof state.dimOpacity === 'number' ? state.dimOpacity : 0.42;
-      if (dimOpacity > 0) {
-        ctx.fillStyle = `rgba(18, 20, 24, ${dimOpacity})`;
+    // 4. Foreground Detail Modal (active in `full_modal` OR while smoothly closing back into `feed`)
+    const mt = anim && !anim.isExport && anim.modalTransition && anim.modalTransition.active ? anim.modalTransition : null;
+    const showModal = mode === 'full_modal' || (mt && mt.dir === 'close');
+    if (showModal) {
+      const mProgress = mt ? (mt.dir === 'open' ? easeOutExpo(mt.progress) : 1 - easeInOutQuad(mt.progress)) : 1;
+      const dimOpacity = (typeof state.dimOpacity === 'number' ? state.dimOpacity : 0.42) * mProgress;
+      if (dimOpacity > 0.002) {
+        ctx.fillStyle = `rgba(18, 20, 24, ${dimOpacity.toFixed(3)})`;
         ctx.fillRect(0, 0, W, H);
       }
       const modalW = Math.min(1720 * S, W * 0.86);
       const modalH = 797 * S;
       const modalX = (W - modalW) / 2 + (W >= 2200 * S ? 11 * S : 0);
       const modalY = Math.max(150 * S, (H - modalH) / 2 + 22 * S);
-      drawCleanModal(ctx, state, modalX, modalY, modalW, modalH, S, hitRegions);
-      hitRegions.push({ type: 'modal_inside', rect: { x: modalX, y: modalY, w: modalW, h: modalH } });
-      hitRegions.push({ type: 'modal_close', rect: { x: 0, y: 0, w: W, h: H } });
+
+      ctx.save();
+      if (mProgress < 0.999) {
+        const targetCx = modalX + modalW / 2;
+        const targetCy = modalY + modalH / 2;
+        let startCx = targetCx;
+        let startCy = targetCy + 36 * S;
+        let startScale = 0.88;
+        if (mt && mt.originRect) {
+          startCx = mt.originRect.x + mt.originRect.w / 2;
+          startCy = mt.originRect.y + mt.originRect.h / 2;
+          startScale = Math.max(0.32, Math.min(0.75, mt.originRect.w / modalW));
+        }
+        const curCx = startCx + (targetCx - startCx) * mProgress;
+        const curCy = startCy + (targetCy - startCy) * mProgress;
+        const curScale = startScale + (1 - startScale) * mProgress;
+        ctx.globalAlpha = Math.max(0, Math.min(1, mProgress * 1.15));
+        ctx.translate(curCx, curCy);
+        ctx.scale(curScale, curScale);
+        ctx.translate(-targetCx, -targetCy);
+      }
+
+      const modalHits = [];
+      drawCleanModal(ctx, state, modalX, modalY, modalW, modalH, S, modalHits, anim);
+      ctx.restore();
+
+      if (mode === 'full_modal') {
+        hitRegions.length = 0;
+        // Header pill stays clickable even in full_modal (acts as back-to-feed!)
+        hitRegions.push(...modalHits);
+        hitRegions.push(...uiHits.filter((h) => h.type === 'header_back'));
+        hitRegions.push({ type: 'modal_inside', rect: { x: modalX, y: modalY, w: modalW, h: modalH } });
+        hitRegions.push({ type: 'modal_close', rect: { x: 0, y: 0, w: W, h: H } });
+      }
     }
 
     return hitRegions;
